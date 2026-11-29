@@ -16,14 +16,14 @@ import { readAttribution, type AttrBlob } from "@/lib/attribution";
 import { trackEvent } from "@/lib/gtag";
 import { trackMeta } from "@/lib/metaPixel";
 
-export type ShowroomStep = "open" | "enter" | "stay_30" | "stay_60" | "stay_180" | "rack" | "photo" | "text" | "print" | "fitting" | "order";
+export type ShowroomStep = "open" | "auto" | "ready" | "enter" | "stay_5" | "stay_30" | "stay_60" | "stay_180" | "rack" | "photo" | "text" | "print" | "fitting" | "order";
 
 const SID_KEY = "maika.showroom.sid";
 const SENT_KEY = "maika.showroom.stats";
 /** A last touch older than this belongs to an earlier visit, not to this one. */
 export const VISIT_WINDOW_MS = 30 * 60 * 1000;
 /** Seconds in the shop (tab visible) that count as "stayed". */
-export const STAY_MARKS = [30, 60, 180] as const;
+export const STAY_MARKS = [5, 30, 60, 180] as const;
 
 export interface VisitSource {
   source: string;

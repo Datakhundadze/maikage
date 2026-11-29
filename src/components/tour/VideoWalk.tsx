@@ -345,7 +345,7 @@ export default function VideoWalk() {
   const musicRef = useRef<AmbientMusic | null>(null);
   const soundOnRef = useRef(false);
   const unlockRef = useRef<() => void>(() => {});
-  const startRef = useRef<() => void>(() => {});
+  const startRef = useRef<(auto?: boolean) => void>(() => {});
   const [status, setStatus] = useState<Status>(() => (hasWebGL() ? "loading" : "nowebgl"));
   const [soundOn, setSoundOn] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -411,6 +411,16 @@ export default function VideoWalk() {
   // music and the walk to the operators (David 2026-11-09)
   const [entered, setEntered] = useState(false);
   const pendingEnterRef = useRef(false);
+  // No „მობრძანდით" to tap any more (David 2026-11-29): in four days of the
+  // showroom ad 75 people opened the page and 2 pressed the button — the rest
+  // left at the card. The door now opens by itself, muted (every browser plays
+  // a muted video without a tap); the sound starts on the first touch. The
+  // button is kept only for where the browser refuses even that (iPhone in Low
+  // Power Mode): "pending" until the first try, then "auto" or "manual".
+  const [entry, setEntry] = useState<"pending" | "auto" | "manual">("pending");
+  const autoTriedRef = useRef(false);
+  const autoEnterRef = useRef<() => void>(() => {});
+  const autoRefusedRef = useRef<() => void>(() => {});
   /** This page load carried on from where the visitor stood (readResume). */
   const resumedRef = useRef(false);
   const [openRack, setOpenRack] = useState<ShowroomRack | null>(null);
@@ -419,9 +429,19 @@ export default function VideoWalk() {
   }, [openRack]);
   // the showroom's own funnel (showroomStats.ts): came, came in, stayed, opened a rack
   useEffect(() => showroomStat("open"), []);
+  // "enter" is a person, not a page: the first touch or key press (the door
+  // opens by itself now, and robots open pages too)
+  useEffect(() => {
+    const evs = ["pointerdown", "keydown"] as const;
+    const once = () => {
+      showroomStat("enter");
+      evs.forEach((ev) => window.removeEventListener(ev, once, true));
+    };
+    evs.forEach((ev) => window.addEventListener(ev, once, true));
+    return () => evs.forEach((ev) => window.removeEventListener(ev, once, true));
+  }, []);
   useEffect(() => {
     if (!entered) return;
-    showroomStat("enter");
     return startStayClock();
   }, [entered]);
   useEffect(() => {
@@ -626,7 +646,7 @@ export default function VideoWalk() {
     setIntro((s) => (s === "playing" ? "fading" : s));
     window.setTimeout(() => setIntro("done"), 550);
   }, []);
-  const enter = useCallback(() => {
+  const enter = useCallback((auto = false) => {
     let seen = false;
     try {
       seen = sessionStorage.getItem("maika.tour.intro") === "1";
@@ -645,13 +665,47 @@ export default function VideoWalk() {
       setIntro("playing");
     }
     setEntered(true);
+    setEntry(auto ? "auto" : "manual");
     // this tap is the one and only "come in": no second button after it
     setNeedsTap(false);
-    if (soundOnRef.current) ensureAudio();
-    // the tap is a user gesture: play the start video once so iPhone shows a picture
-    startRef.current();
+    // audio needs a gesture: without one it waits for the first touch (onFirstGesture)
+    if (!auto && soundOnRef.current) ensureAudio();
+    if (auto) showroomStat("auto");
+    // play the start video once so iPhone shows a picture (muted: allowed without a tap)
+    startRef.current(auto);
     pendingEnterRef.current = true;
   }, [ensureAudio]);
+  useEffect(() => {
+    autoEnterRef.current = () => enter(true);
+    // the browser would not play without a tap: back to the card and its button
+    autoRefusedRef.current = () => {
+      pendingEnterRef.current = false;
+      try {
+        sessionStorage.removeItem("maika.tour.intro");
+      } catch {
+        /* fine */
+      }
+      setIntro("idle");
+      setIntroShown(false);
+      setIntroWalk(false);
+      setEntered(false);
+      setEntry("manual");
+    };
+  }, [enter]);
+  // never a card without a button: if the first try has not happened by now, offer the tap
+  useEffect(() => {
+    const id = window.setTimeout(() => setEntry((e) => (e === "pending" ? "manual" : e)), 6000);
+    return () => window.clearTimeout(id);
+  }, []);
+  // a street clip that never starts (autoplay held back) must not leave a black screen
+  useEffect(() => {
+    if (intro !== "playing" || introShown) return;
+    const id = window.setTimeout(endIntro, 4000);
+    return () => window.clearTimeout(id);
+  }, [intro, introShown, endIntro]);
+  useEffect(() => {
+    if (status === "ready") showroomStat("ready");
+  }, [status]);
   // after the entry tap: walk to the operators as soon as the video is ready
   // …and only once the street clip is over, so the first walk is seen
   useEffect(() => {
@@ -1702,7 +1756,7 @@ export default function VideoWalk() {
     const tapTimer = window.setTimeout(() => {
       if (!ready && !disposed && !started) setNeedsTap(true);
     }, 2500);
-    startRef.current = () => {
+    startRef.current = (auto = false) => {
       started = true;
       setNeedsTap(false);
       unlockRef.current();
@@ -1714,12 +1768,24 @@ export default function VideoWalk() {
           onReady();
         }).catch((e: unknown) => {
           const name = e instanceof Error ? e.name : String(e);
+          // the door opened by itself and the browser will not play without a
+          // tap (Low Power Mode): not an error — the card and its button come back
+          if (auto && name !== "AbortError" && !ready) {
+            started = false;
+            autoRefusedRef.current();
+            return;
+          }
           if (name !== "AbortError" && !ready) {
             setErrDetail(name);
             setStatus("error");
           }
         });
     };
+    // open the door without waiting for a tap — once per page
+    if (!autoTriedRef.current) {
+      autoTriedRef.current = true;
+      autoEnterRef.current();
+    }
     let debugTimer = 0;
     if (debug) {
       debugTimer = window.setInterval(() => {
@@ -2127,13 +2193,22 @@ export default function VideoWalk() {
           </div>
           <h2 className="text-2xl font-extrabold">{tx(lang, "maika.ge შოურუმი")}</h2>
           {/* the only button on the way in (David 2026-11-11) */}
-          <button
-            type="button"
-            onClick={enter}
-            className="rounded-full bg-amber-400 px-10 py-4 text-lg font-bold text-black shadow-[0_10px_30px_-8px_rgba(251,191,36,.7)] transition-transform hover:bg-amber-300 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            {tx(lang, "მობრძანდით")}
-          </button>
+          {entry === "manual" ? (
+            <button
+              type="button"
+              onClick={() => enter()}
+              className="rounded-full bg-amber-400 px-10 py-4 text-lg font-bold text-black shadow-[0_10px_30px_-8px_rgba(251,191,36,.7)] transition-transform hover:bg-amber-300 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              {tx(lang, "მობრძანდით")}
+            </button>
+          ) : (
+            // the door is about to open by itself: the same height, no button to wait at
+            <div className="flex h-[60px] items-center" role="status" aria-label={tx(lang, "შოურუმი იტვირთება…")}>
+              <div className="h-1 w-40 overflow-hidden rounded-full bg-white/15">
+                <div className="h-full w-1/3 animate-pulse rounded-full bg-amber-400" />
+              </div>
+            </div>
+          )}
         </div>
       )}
 

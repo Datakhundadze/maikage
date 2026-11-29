@@ -12,7 +12,9 @@ export interface FunnelRow {
 
 export const FUNNEL_STEPS: { step: ShowroomStep; label: string }[] = [
   { step: "open", label: "გვერდი გახსნა" },
-  { step: "enter", label: "კარში შევიდა" },
+  { step: "ready", label: "ვიდეო ჩაიტვირთა" },
+  { step: "stay_5", label: "5 წმ+" },
+  { step: "enter", label: "შეეხო ეკრანს" },
   { step: "stay_30", label: "30 წმ+" },
   { step: "stay_60", label: "1 წთ+" },
   { step: "stay_180", label: "3 წთ+" },
