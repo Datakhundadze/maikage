@@ -19,8 +19,16 @@
 // Facts: owner-confirmed for this page (print methods, A3 maximum, printing
 // on a brought item, team-kit minimum and limits). Partner brands: Dinamo and
 // Nike only; everyone else stays generic.
-import type { ProductType } from "@/lib/catalog";
+import {
+  FRONT_ONLY_PRODUCTS,
+  HIDDEN_PRODUCTS,
+  PRODUCTS,
+  SUB_PRODUCTS,
+  TEMP_UNAVAILABLE_PRODUCTS,
+  type ProductType,
+} from "@/lib/catalog";
 import { fromPrice } from "@/lib/landingPrice";
+import { calculatePrice, getBackPrintExtras } from "@/lib/pricing";
 import { LEAD_TIME_KA } from "@/lib/leadTime";
 import { FAQ_DELIVERY_PRICES, type FaqItem } from "@/lib/faqContent";
 import { buildServiceSchemas, SERVICE_CONTACT } from "@/lib/serviceSchema";
@@ -53,10 +61,18 @@ export interface ServiceBullet {
   text: string;
 }
 
+/** A small data table (<table>): column headings and rows of plain-text cells. */
+export interface ServiceTable {
+  head: string[];
+  rows: string[][];
+}
+
 export interface ServiceSection {
   h2: string;
   /** Paragraph before any list. */
   body?: string;
+  /** Table after the paragraph, before any list. */
+  table?: ServiceTable;
   bullets?: ServiceBullet[];
   /** Numbered steps (<ol>). */
   steps?: string[];
@@ -103,19 +119,141 @@ function priceOf(product: ProductType): number | null {
   }
 }
 
-/** Price bullets: [label, product, "-დან" or exact]. Unpriceable products drop out. */
-function priceBullets(rows: readonly [string, ProductType, boolean][]): ServiceBullet[] {
-  const out: ServiceBullet[] = [];
-  for (const [term, product, from] of rows) {
-    const p = priceOf(product);
-    if (p === null) continue;
-    out.push({ term, text: from ? `${lari(p)}-დან` : lari(p) });
-  }
-  return out;
-}
-
 const TSHIRT_FROM = priceOf("T-Shirt");
 const HOODIE_FROM = priceOf("Hoodie");
+
+// ── Price table (/maisurebze-bechdva → "ფასები") ────────────────────────────
+//
+// Every number is the configurator's own: fromPrice(product, brand) is a call
+// into calculatePrice with nothing on the back and no Studio surcharge (the
+// price card before anything is added), the back-print surcharges come from
+// getBackPrintExtras (the size picker's numbers). Nothing is typed here.
+//
+// Which rows show: exactly what the constructor's picker offers
+// (components/ProductConfigPanel.tsx) — catalog.ts PRODUCTS minus
+// HIDDEN_PRODUCTS and TEMP_UNAVAILABLE_PRODUCTS, and for each product its
+// SUB_PRODUCTS brands (a brandless product is one row). So a paused product
+// (Mug until December) or a removed brand drops out, and a new brand appears,
+// with no edit here. PRICE_TABLE_LABELS only names the rows and sets their
+// order; a brand without a label gets "{product} {brand}" at the end.
+
+/** [row label, catalog product, catalog brand or null for a brandless product]. */
+export type PriceTableRow = readonly [label: string, product: ProductType, brand: string | null];
+
+/** Georgian row names, keyed by brand (or by product when it has no brands), in display order. */
+const PRICE_TABLE_LABELS: Readonly<Record<string, string>> = {
+  "GILDAN": "მაისური GILDAN",
+  "GILDAN KIDS": "საბავშვო მაისური GILDAN KIDS",
+  "TH": "მაისური TH",
+  "Polo": "პოლო მაისური",
+  "Sol's": "მაისური Sol's",
+  "Khundadze": "მაისური Khundadze",
+  "GILDAN HUMMER": "პრემიუმ მაისური GILDAN HUMMER",
+  "Oversize": "oversize მაისური",
+  "JEL T-Shirt": "მოხარშული ქსოვილის მაისური",
+  "GIORDANO": "მაისური GIORDANO",
+  "NIKE": "მაისური NIKE",
+  "GILDAN Hoodie": "ჰუდი GILDAN",
+  "GILDAN KIDS Hoodie": "საბავშვო ჰუდი GILDAN KIDS",
+  "JEL Standard Hoodie": "ჰუდი JEL",
+  "Premium Washed Hoodie": "მოხარშული ქსოვილის ჰუდი",
+  "JEL Standard Zipper": "ელვიანი ჰუდი JEL",
+  "JEL Zipper": "ელვიანი მოხარშული ქსოვილის ჰუდი",
+  "GILDAN Bomber": "ბომბერი GILDAN",
+  "Tote Bag": "ნაჭრის ჩანთა",
+  "Cap": "კეპი",
+  "Apron": "წინსაფარი",
+  "Mug": "ჭიქა",
+  "Phone Case": "ტელეფონის ქეისი",
+  "Sport Set": "სპორტული კომპლექტი",
+};
+
+/** Georgian product names: the fallback label and the front-only sentence. */
+const PRODUCT_KA: Readonly<Record<ProductType, { name: string; on: string }>> = {
+  "T-Shirt": { name: "მაისური", on: "მაისურზე" },
+  "Hoodie": { name: "ჰუდი", on: "ჰუდზე" },
+  "Tote Bag": { name: "ნაჭრის ჩანთა", on: "ნაჭრის ჩანთაზე" },
+  "Cap": { name: "კეპი", on: "კეპზე" },
+  "Apron": { name: "წინსაფარი", on: "წინსაფარზე" },
+  "Phone Case": { name: "ტელეფონის ქეისი", on: "ქეისზე" },
+  "Mug": { name: "ჭიქა", on: "ჭიქაზე" },
+  "Sport": { name: "სპორტული კომპლექტი", on: "სპორტულ კომპლექტზე" },
+};
+
+/** Products the constructor's picker offers right now (ProductConfigPanel's own filter). */
+export const ORDERABLE_PRODUCTS: readonly ProductType[] = PRODUCTS.map((p) => p.type).filter(
+  (t) => !HIDDEN_PRODUCTS.has(t) && !TEMP_UNAVAILABLE_PRODUCTS.has(t),
+);
+
+/** Every orderable product + brand as a table row: labelled ones in label order, then any new brand. */
+export const PRICE_TABLE_ROWS: readonly PriceTableRow[] = (() => {
+  const candidates: [ProductType, string | null][] = ORDERABLE_PRODUCTS.flatMap((product) => {
+    const brands = SUB_PRODUCTS[product] ?? [];
+    return brands.length > 0 ? brands.map((b): [ProductType, string | null] => [product, b]) : [[product, null]];
+  });
+  const order = Object.keys(PRICE_TABLE_LABELS);
+  const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
+  return candidates
+    .map(([product, brand]): PriceTableRow => {
+      const key = brand ?? product;
+      return [PRICE_TABLE_LABELS[key] ?? `${PRODUCT_KA[product].name} ${key}`, product, brand];
+    })
+    .sort((a, b) => rank(a[2] ?? a[1]) - rank(b[2] ?? b[1]));
+})();
+
+/** fromPrice for a row, or null when it cannot be computed (the row is then left out). */
+function rowPrice([, product, brand]: PriceTableRow): number | null {
+  try {
+    const p = fromPrice(product, brand);
+    return Number.isFinite(p) && p > 0 ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "{label}" / "{price} ₾" rows; an unpriceable row is left out, never a placeholder. */
+export const PRICE_TABLE: ServiceTable = {
+  head: ["მოდელი", "ფასი ბეჭდვით"],
+  rows: PRICE_TABLE_ROWS.flatMap((row) => {
+    const p = rowPrice(row);
+    return p === null ? [] : [[row[0], lari(p)]];
+  }),
+};
+
+/** "კეპზე, წინსაფარზე და ქეისზე" — the orderable products with one printable side. */
+const FRONT_ONLY_ON_KA: string = (() => {
+  const names = ORDERABLE_PRODUCTS.filter((t) => FRONT_ONLY_PRODUCTS.has(t)).map((t) => PRODUCT_KA[t].on);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} და ${names[names.length - 1]}` : (names[0] ?? "");
+})();
+
+/**
+ * The back-print surcharges (small lettering / big print) — ONE pair when every
+ * priced row that has a back charges the same, else null and the page states
+ * no surcharge at all (it would then need per-row numbers).
+ */
+export const BACK_PRINT_EXTRAS: { small: number; big: number } | null = (() => {
+  let pair: { small: number; big: number } | null = null;
+  for (const row of PRICE_TABLE_ROWS) {
+    if (rowPrice(row) === null) continue;
+    const [, product, brand] = row;
+    const extras = getBackPrintExtras(product, brand ?? product);
+    if (!extras) continue;
+    if (pair && (pair.small !== extras.small || pair.big !== extras.big)) return null;
+    pair = extras;
+  }
+  return pair && pair.small > 0 && pair.big > 0 ? pair : null;
+})();
+
+/** GILDAN T-shirt printed on both sides — the checkout total for a small / big back. */
+const TSHIRT_BOTH_SIDES: { small: number; big: number } | null = (() => {
+  try {
+    const small = calculatePrice("T-Shirt", "GILDAN", true, true, false, "small").total;
+    const big = calculatePrice("T-Shirt", "GILDAN", true, true, false, "big").total;
+    return small > 0 && big > 0 ? { small, big } : null;
+  } catch {
+    return null;
+  }
+})();
 
 const COURIER_SENTENCE = `კურიერით ვაწვდით მთელ საქართველოში: თბილისში — ${lari(FAQ_DELIVERY_PRICES.courier_tbilisi)}, რეგიონებში — ${lari(FAQ_DELIVERY_PRICES.courier_outside)}.`;
 
@@ -134,12 +272,31 @@ const PRINTING_PRICE_LEAD =
     ? `მაისური ბეჭდვით ${lari(TSHIRT_FROM)}-დან ღირს${HOODIE_FROM !== null ? `, ჰუდი — ${lari(HOODIE_FROM)}-დან` : ""}. `
     : "";
 
+/** The back-print surcharges in one sentence (small lettering / big print), or nothing. */
+const BACK_PRINT_SENTENCE = BACK_PRINT_EXTRAS
+  ? `ზურგზე პატარა წარწერა ან ლოგო ერთ ცალზე +${lari(BACK_PRINT_EXTRAS.small)} ღირს, დიდი პრინტი — +${lari(BACK_PRINT_EXTRAS.big)}. `
+  : "";
+
+/** The two-sided price question — only when the surcharges are known. */
+const BACK_PRINT_FAQ: FaqItem[] = BACK_PRINT_EXTRAS
+  ? [
+      {
+        q: "რა ღირს ორმხრივი ბეჭდვა?",
+        a: `ზურგზე ბეჭდვა ერთი ცალის ფასს ${lari(BACK_PRINT_EXTRAS.small)}-ით ზრდის, თუ ზურგზე პატარა წარწერა ან ლოგოა, და ${lari(BACK_PRINT_EXTRAS.big)}-ით — თუ დიდი პრინტია.${
+          TSHIRT_BOTH_SIDES
+            ? ` მაგალითად, მაისური GILDAN ორივე მხარეს ბეჭდვით ${lari(TSHIRT_BOTH_SIDES.small)} ან ${lari(TSHIRT_BOTH_SIDES.big)} ღირს.`
+            : ""
+        }${FRONT_ONLY_ON_KA ? ` ${FRONT_ONLY_ON_KA} ერთი მხარე იბეჭდება.` : ""}`,
+      },
+    ]
+  : [];
+
 export const PRINTING_PAGE: ServicePageCopy = {
   slug: "maisurebze-bechdva",
   path: "/maisurebze-bechdva",
   seo: {
-    title: "მაისურებზე ბეჭდვა თბილისში — 1–3 დღეში | maika.ge",
-    description: `მაისურებზე და ჰუდებზე ბეჭდვა 1 ცალიდან — DTF, შოლკოგრაფია, FLEX და ქარგვა. ატვირთე ფოტო ან ლოგო და შეუკვეთე ონლაინ, მზადდება ${LEAD_TIME_KA}ში.`,
+    title: "მაისურებზე ბეჭდვა თბილისში — ფასები, 1–3 დღე | maika.ge",
+    description: `მაისურებზე და ჰუდებზე ბეჭდვა 1 ცალიდან — ფასები მოდელების მიხედვით, DTF, შოლკოგრაფია, FLEX და ქარგვა. შეუკვეთე ონლაინ, მზადდება ${LEAD_TIME_KA}ში.`,
   },
   name: SERVICE_PAGE_NAMES["maisurebze-bechdva"],
   h1: "მაისურებზე ბეჭდვა თბილისში",
@@ -186,17 +343,16 @@ export const PRINTING_PAGE: ServicePageCopy = {
     },
     {
       h2: "ფასები",
-      bullets: priceBullets([
-        ["მაისური ბეჭდვით", "T-Shirt", true],
-        ["ჰუდი ბეჭდვით", "Hoodie", true],
-        ["ნაჭრის ჩანთა", "Tote Bag", false],
-        ["კეპი", "Cap", false],
-        ["წინსაფარი", "Apron", false],
-        ["ჭიქა", "Mug", false],
-        ["ტელეფონის ქეისი", "Phone Case", false],
-      ]),
-      note: "ფასში შედის ცალმხრივი A4 ბეჭდვა. ზუსტი ფასი კონსტრუქტორში მაშინვე ჩანს — ბრენდის, პრინტის ზომისა და ორმხრივი ბეჭდვის მიხედვით. 10 ცალიდან ფასდაკლებაა.",
-      links: [{ href: "/faq", label: "ყველა ფასი — ხშირი კითხვები" }],
+      body: "მაისურზე ბეჭდვის ფასი მოდელზეა დამოკიდებული. ცხრილში ერთი ცალის ფასია: ნივთი და ცალმხრივი A4 ბეჭდვა წინა მხარეს.",
+      table: PRICE_TABLE,
+      bullets: BACK_PRINT_EXTRAS
+        ? [
+            { term: "ზურგზე პატარა წარწერა ან ლოგო", text: `+${lari(BACK_PRINT_EXTRAS.small)} ერთ ცალზე` },
+            { term: "ზურგზე დიდი პრინტი", text: `+${lari(BACK_PRINT_EXTRAS.big)} ერთ ცალზე` },
+          ]
+        : undefined,
+      note: "ზუსტ ჯამს კონსტრუქტორი მაშინვე გაჩვენებს. დიდ რაოდენობაზე ფასდაკლებაა — ფასს შეკვეთის დეტალების მიხედვით დაგითვლით.",
+      links: [DESIGNER_LINK, { href: "/faq", label: "ყველა ფასი — ხშირი კითხვები" }],
     },
     {
       h2: "როგორ შევუკვეთო",
@@ -239,8 +395,9 @@ export const PRINTING_PAGE: ServicePageCopy = {
   faq: [
     {
       q: "რა ღირს მაისურზე ბეჭდვა?",
-      a: `${PRINTING_PRICE_LEAD}ფასში შედის ცალმხრივი A4 ბეჭდვა. ზუსტი ფასი დამოკიდებულია ბრენდზე, პრინტის ზომასა და ორმხრივ ბეჭდვაზე და კონსტრუქტორში მაშინვე ჩანს.`,
+      a: `${PRINTING_PRICE_LEAD}ფასში შედის ნივთი და ცალმხრივი A4 ბეჭდვა. ${BACK_PRINT_SENTENCE}ზუსტი ფასი მოდელზეა დამოკიდებული და კონსტრუქტორში მაშინვე ჩანს.`,
     },
+    ...BACK_PRINT_FAQ,
     {
       q: "ერთი ცალის დაბეჭდვაც შეიძლება?",
       a: "დიახ. DTF ბეჭდვით ერთ ცალსაც ვბეჭდავთ — ფოტოსაც და ნებისმიერ ფერად დიზაინსაც. 10 ცალიდან ფასდაკლებაა.",
@@ -595,11 +752,11 @@ export const DTF_PAGE: ServicePageCopy = {
   slug: "dtf-bechdva",
   path: "/dtf-bechdva",
   seo: {
-    title: "DTF ბეჭდვა ტანსაცმელზე 1 ცალიდან — თბილისი | maika.ge",
-    description: `DTF ბეჭდვა მაისურებზე, ჰუდებზე, კეპებზე და ჩანთებზე: ნებისმიერი ფერი და ფოტო, ერთი ცალიდანაც. მზადდება ${LEAD_TIME_KA}ში. სტანდარტი A4, მაქსიმუმ A3.`,
+    title: "DTF ბეჭდვა თბილისში — ფოტო და ლოგო ერთი ცალიდან | maika.ge",
+    description: `DTF ბეჭდვა თბილისში მაისურებზე, ჰუდებზე, კეპებზე და ჩანთებზე: ფოტო და ფერადი ლოგო ერთი ცალიდანაც, მაქსიმუმ A3. მზადდება ${LEAD_TIME_KA}ში.`,
   },
   name: SERVICE_PAGE_NAMES["dtf-bechdva"],
-  h1: "DTF ბეჭდვა ტანსაცმელზე",
+  h1: "DTF ბეჭდვა თბილისში",
   intro: `DTF ბეჭდვით მაისურზე, ჰუდზე, კეპზე თუ ნაჭრის ჩანთაზე ნებისმიერ დიზაინს გადავიტანთ — ფოტოს, ფერად ლოგოს, წარწერას ან ილუსტრაციას, ერთი ცალიდანაც. ამ მეთოდით იბეჭდება ყველა ნივთი, რომელსაც maika.ge-ზე ონლაინ შეუკვეთავ. შეკვეთა მზადდება ${LEAD_TIME_KA}ში.`,
   heroLinks: [DESIGNER_LINK, ...CONTACT_LINKS.slice(1, 2)],
   images: [
@@ -609,24 +766,19 @@ export const DTF_PAGE: ServicePageCopy = {
   sections: [
     {
       h2: "რა არის DTF ბეჭდვა",
-      body: "DTF-ის დროს დიზაინი ჯერ სპეციალურ ფირზე იბეჭდება, შემდეგ კი სითბოთი და წნევით ქსოვილზე გადადის. ფერების რაოდენობა შეზღუდული არ არის, ამიტომ პრინტზე კარგად გადმოდის ფოტო, ფერის გადასვლა და წვრილი დეტალები. ფერი ნათელია და პრინტი რეცხვას უძლებს.",
+      body: "DTF-ის დროს დიზაინი ჯერ სპეციალურ ფირზე იბეჭდება, ფერების ქვეშ თეთრი ფენით, შემდეგ კი სითბოთი და წნევით ქსოვილზე გადადის. თეთრი ფენის წყალობით ფერი მუქ ქსოვილზეც ნათელი რჩება. ფერების რაოდენობა შეზღუდული არ არის, ამიტომ კარგად გადმოდის ფოტო, ფერის გადასვლა და წვრილი დეტალები.",
     },
     {
-      h2: "როდის ჯობია DTF",
+      h2: "რატომ ჯობია ერთი ცალისა და მცირე რაოდენობისთვის",
       bullets: [
-        { term: "ფოტო და ფერადი დიზაინი", text: "ფერების რაოდენობა შეზღუდული არ არის." },
-        { term: "ერთი ან რამდენიმე ცალი", text: "საჩუქარი, წყვილის მაისურები, დაბადების დღე ან მცირე ღონისძიება." },
-        { term: "ლოგო მცირე რაოდენობაზე", text: "ფერადი ლოგო გუნდისთვის ან მცირე კომპანიისთვის." },
-      ],
-      note: "დიდ ტირაჟზე ხშირად შოლკოგრაფია ჯობია, პრემიუმ იერისთვის — ქარგვა, გვარებსა და ნომრებზე კი თერმული ბეჭდვა (FLEX). თუ არ იცი, რომელი გჭირდება, მოგვწერე და გირჩევთ.",
-      links: [
-        { href: "/shelkografia", label: "შოლკოგრაფია" },
-        { href: "/logos-kargva", label: "ლოგოს ქარგვა" },
+        { term: "მომზადება არ სჭირდება", text: "შოლკოგრაფიისგან განსხვავებით ცალკე ფორმა არ მზადდება, ამიტომ ერთი ცალის დაბეჭდვაც გამართლებულია." },
+        { term: "ყოველ ცალზე სხვა დიზაინი", text: "მაგალითად, გუნდის მაისურებზე სხვადასხვა სახელი ან ოჯახის მაისურებზე სხვადასხვა ფოტო." },
+        { term: "ფოტო და ფერადი დიზაინი", text: "ფერების რაოდენობა ფასსა და ვადაზე გავლენას არ ახდენს." },
       ],
     },
     {
-      h2: "რაზე ვბეჭდავთ",
-      body: "მაისურებზე (მათ შორის პოლოებზე, oversize და საბავშვო მოდელებზე), ჰუდებზე, ელვიან ჰუდებზე და ბომბერებზე, კეპებზე, ნაჭრის ჩანთებზე და წინსაფრებზე.",
+      h2: "რომელ ქსოვილზე იბეჭდება",
+      body: `DTF კარგად ეკიდება ბამბას, პოლიესტერს და შერეულ ქსოვილს, თეთრსაც და მუქსაც. ვბეჭდავთ მაისურებზე (მათ შორის პოლოებზე, oversize და საბავშვო მოდელებზე), ჰუდებზე, ელვიან ჰუდებზე და ბომბერებზე, კეპებზე, ნაჭრის ჩანთებზე და წინსაფრებზე. ${BROUGHT_ITEM_KA} ქსოვილს ადგილზე ვამოწმებთ — ყველა მასალა ბეჭდვისთვის არ გამოდგება.`,
       links: [
         { href: "/t-shirt", label: "მაისურები" },
         { href: "/hoodie", label: "ჰუდები" },
@@ -636,9 +788,39 @@ export const DTF_PAGE: ServicePageCopy = {
       ],
     },
     {
-      h2: "კომპანიებისა და გუნდებისთვის",
-      body: "ფერადი ლოგო მცირე კომპანიისთვის, გუნდისთვის ან ღონისძიებისთვის — ერთი ცალიდანაც, ცალკე მომზადების გარეშე. გვარებსა და ნომრებს სპორტულ ფორმებზე FLEX-ით ვბეჭდავთ. კომპანიებს ვუწერთ ინვოისს, დიდ რაოდენობაზე კი ფასდაკლებაა.",
-      links: [CORPORATE_LINK, { href: "/sportuli-formebi", label: "სპორტული ფორმები გვარით და ნომრით" }],
+      h2: "გამძლეობა და მოვლა",
+      body: "პრინტი ქსოვილთან ერთად იღუნება და რეცხვას უძლებს. რომ ფერი დიდხანს შეინარჩუნოს:",
+      bullets: [
+        { term: "რეცხვა", text: "მაქსიმუმ 30 გრადუსზე." },
+        { term: "გადმობრუნება", text: "რეცხვის წინ ნივთი შიგნით გადმოაბრუნე, რომ პრინტი არ გაიხახუნოს." },
+      ],
+    },
+    {
+      h2: "DTF, FLEX, შოლკოგრაფია თუ ქარგვა",
+      body: "მეთოდს დიზაინისა და რაოდენობის მიხედვით ვარჩევთ:",
+      table: {
+        head: ["მეთოდი", "რაოდენობა", "რისთვის ჯობია"],
+        rows: [
+          ["DTF", "ერთი ცალიდან", "ფოტო, ფერადი ლოგო, ფერის გადასვლა და წვრილი დეტალები"],
+          ["თერმული ბეჭდვა (FLEX)", "ერთი ცალიდან", "გვარები, ნომრები და მარტივი ერთფეროვანი ლოგო"],
+          ["შოლკოგრაფია", "დიდი ტირაჟი", "ერთი ლოგო ბევრ ნივთზე — რაც მეტია რაოდენობა, მით იაფია ერთი ცალი"],
+          ["ქარგვა", "დიდი რაოდენობა", "ნაქარგი ლოგო პოლოებზე, ჰუდებზე და კეპებზე — პრემიუმ იერი"],
+        ],
+      },
+      note: "თუ არ იცი, რომელი გჭირდება, მოგვწერე და გირჩევთ.",
+      links: [
+        { href: "/maisurebze-bechdva", label: "მაისურებზე ბეჭდვა — ფასები და მეთოდები" },
+        { href: "/shelkografia", label: "შოლკოგრაფია" },
+        { href: "/logos-kargva", label: "ლოგოს ქარგვა" },
+      ],
+    },
+    {
+      h2: "პრინტის ზომა და ვადა",
+      body: `პრინტის სტანდარტული ზომა A4-ია, მაქსიმალური — A3. დაბეჭდვა შეიძლება წინა მხარეს, ზურგზე ან ორივე მხარეს. შეკვეთა მზადდება ${LEAD_TIME_KA}ში; კონკრეტული დღისთვის თუ გჭირდება, მოგვწერე.`,
+    },
+    {
+      h2: "ფაილის მომზადება",
+      body: "ატვირთე მაღალი გარჩევადობის ფოტო, ლოგო კი — სასურველია გამჭვირვალე ფონით (PNG). ეკრანის ანაბეჭდი ან სოციალური ქსელიდან ჩამოტვირთული პატარა სურათი ხშირად ბუნდოვნად იბეჭდება. თუ კარგი ფაილი არ გაქვს, მაკეტის მომზადებაში დაგეხმარებით.",
     },
     {
       h2: "როგორ შევუკვეთო ონლაინ",
@@ -650,21 +832,14 @@ export const DTF_PAGE: ServicePageCopy = {
       links: [DESIGNER_LINK],
     },
     {
-      h2: "ფაილის მომზადება",
-      body: "რაც უკეთესი ხარისხისაა ფაილი, მით სუფთაა პრინტი. ატვირთე მაღალი გარჩევადობის ფოტო, ლოგო კი — სასურველია გამჭვირვალე ფონით (PNG). ეკრანის ანაბეჭდი ან სოციალური ქსელიდან ჩამოტვირთული პატარა სურათი ხშირად ბუნდოვნად იბეჭდება. თუ კარგი ფაილი არ გაქვს, მოგვწერე და მაკეტის მომზადებაში დაგეხმარებით.",
-    },
-    {
-      h2: "პრინტის ზომა და ვადა",
-      body: `პრინტის სტანდარტული ზომა A4-ია, მაქსიმალური — A3. დაბეჭდვა შეიძლება წინა მხარეს, ზურგზე ან ორივე მხარეს. შეკვეთა მზადდება ${LEAD_TIME_KA}ში; კონკრეტული დღისთვის თუ გჭირდება, მოგვწერე.`,
-    },
-    {
-      h2: "ბეჭდვა შენს მოტანილ ნივთზე",
-      body: `${BROUGHT_ITEM_KA} ქსოვილს ადგილზე ვამოწმებთ — ყველა მასალა ბეჭდვისთვის არ გამოდგება.`,
+      h2: "კომპანიებისა და გუნდებისთვის",
+      body: "ფერადი ლოგო მცირე კომპანიისთვის, გუნდისთვის ან ღონისძიებისთვის — ერთი ცალიდანაც. კომპანიებს ვუწერთ ინვოისს, დიდ რაოდენობაზე კი ფასდაკლებაა.",
+      links: [CORPORATE_LINK, { href: "/sportuli-formebi", label: "სპორტული ფორმები გვარით და ნომრით" }],
     },
     {
       h2: "მიწოდება და შოურუმი",
       body: DELIVERY_KA,
-      links: [CONTACT_PAGE_LINK, { href: "/maisurebze-bechdva", label: "მაისურებზე ბეჭდვა — ყველა მეთოდი" }],
+      links: [CONTACT_PAGE_LINK],
     },
   ],
   faqHeading: "ხშირი კითხვები DTF-ზე",
@@ -674,7 +849,11 @@ export const DTF_PAGE: ServicePageCopy = {
       q: "ფოტოს დაბეჭდვა მაისურზე გამოვა?",
       a: "დიახ. ეს მეთოდი ფოტოს ფერებს და დეტალებს კარგად გადმოსცემს. რაც უკეთესი ხარისხისაა ფაილი, მით სუფთაა პრინტი.",
     },
-    { q: "DTF ბეჭდვა რეცხვას უძლებს?", a: "დიახ, ფერი ნათელია და პრინტი რეცხვას უძლებს." },
+    {
+      q: "DTF ბეჭდვა რეცხვას უძლებს?",
+      a: "დიახ. რომ ფერი დიდხანს შეინარჩუნოს, რეცხე მაქსიმუმ 30 გრადუსზე და ნივთი შიგნით გადმოაბრუნე.",
+    },
+    { q: "რომელ ქსოვილზე შეიძლება?", a: "ბამბაზე, პოლიესტერზე და შერეულ ქსოვილზე — თეთრზეც და მუქზეც." },
     { q: "რა ზომის პრინტი შეიძლება?", a: "სტანდარტული ზომა A4-ია, მაქსიმალური — A3." },
     { q: "რამდენ ხანში მზადდება?", a: `${LEAD_TIME_KA}. დიდ ტირაჟზე ვადა რაოდენობაზეა დამოკიდებული და შეკვეთისას შეგითანხმებთ.` },
     {
@@ -791,14 +970,14 @@ export const EMBROIDERY_PAGE: ServicePageCopy = {
   slug: "logos-kargva",
   path: "/logos-kargva",
   seo: {
-    title: "ლოგოს ქარგვა ტანსაცმელზე — პოლო, ჰუდი, კეპი | maika.ge",
+    title: "ლოგოს ქარგვა პოლოებზე, ჰუდებზე და კეპებზე | maika.ge",
     description:
       "ლოგოს ქარგვა პოლოებზე, ჰუდებზე და კეპებზე კომპანიებისა და გუნდებისთვის — დიდი რაოდენობისთვის. ინვოისი, ხელშეკრულება, მიწოდება მთელ საქართველოში.",
   },
   name: SERVICE_PAGE_NAMES["logos-kargva"],
-  h1: "ლოგოს ქარგვა ტანსაცმელზე",
+  h1: "ლოგოს ქარგვა პოლოებზე, ჰუდებზე და კეპებზე",
   intro:
-    "ნაქარგი ლოგო ტანსაცმელს პრემიუმ იერს აძლევს და კომპანიის სტილს აჩვენებს. ქარგვა ტანსაცმელზე განსაკუთრებით კარგად გამოიყურება პოლოებზე, ჰუდებზე და კეპებზე. ქარგვას ვაკეთებთ დიდი რაოდენობისთვის — კომპანიებისთვის, სასტუმროებისთვის, კაფე-რესტორნებისთვის, ღონისძიებებისა და გუნდებისთვის.",
+    "ნაქარგი ლოგო ტანსაცმელს პრემიუმ იერს აძლევს და კომპანიის სტილს აჩვენებს. ქარგვა განსაკუთრებით კარგად გამოიყურება პოლოებზე, ჰუდებზე და კეპებზე. ქარგვას ვაკეთებთ დიდი რაოდენობისთვის — კომპანიებისთვის, სასტუმროებისთვის, კაფე-რესტორნებისთვის, ღონისძიებებისა და გუნდებისთვის.",
   heroLinks: [...CONTACT_LINKS, CORPORATE_LINK],
   images: [
     { src: "/products/tshirt/polo-white-front.webp", alt: "თეთრი პოლო მაისური — ლოგოს ქარგვისთვის მკერდზე", width: 830, height: 1005 },
@@ -819,7 +998,7 @@ export const EMBROIDERY_PAGE: ServicePageCopy = {
       ],
     },
     {
-      h2: "როდის ჯობია ქარგვა ტანსაცმელზე",
+      h2: "როდის ჯობია ქარგვა და როდის — ბეჭდვა",
       body: "ქარგვა ჯობია, როცა გინდა გამძლე და „ძვირი“ იერი, ლოგო კი მარტივია და მკაფიო. ძალიან წვრილი დეტალები, ფოტო და ფერის თანდათანობითი გადასვლა ძაფით ზუსტად ვერ გადმოდის — ასეთ დიზაინზე DTF ბეჭდვას ან შოლკოგრაფიას გირჩევთ. რადგან ქარგვას მხოლოდ დიდ რაოდენობაზე ვაკეთებთ, მცირე შეკვეთაზე ფერადი ლოგო DTF-ით იბეჭდება.",
       links: [
         { href: "/dtf-bechdva", label: "DTF ბეჭდვა" },
@@ -991,9 +1170,9 @@ export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
   slug: "korporatiuli-sachukrebi",
   path: "/korporatiuli-sachukrebi",
   seo: {
-    title: "კორპორატიული საჩუქრები კომპანიის ლოგოთი | maika.ge",
+    title: "კორპორატიული საჩუქრები და ბრენდირება ლოგოთი | maika.ge",
     description:
-      "კორპორატიული საჩუქრები ლოგოთი: მაისურები, ჰუდები, კეპები, ჭიქები, ჩანთები და ტელეფონის ქეისები. ინვოისი, ხელშეკრულება, სახელმწიფო შესყიდვები.",
+      "კორპორატიული საჩუქრები და ბრენდირება ლოგოთი: ჰუდები, მაისურები, კეპები, ჭიქები, ჩანთები და ქეისები. ინვოისი, ხელშეკრულება, სახელმწიფო შესყიდვები.",
   },
   name: SERVICE_PAGE_NAMES["korporatiuli-sachukrebi"],
   h1: "კორპორატიული საჩუქრები ლოგოთი",
@@ -1025,9 +1204,18 @@ export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
       ],
     },
     {
-      h2: "ბრენდირების მეთოდები",
+      h2: "ჰუდი და მაისური — საჩუქარი, რომელსაც ატარებენ",
+      body: "ჰუდს და მაისურს თანამშრომელი თუ კლიენტი ყოველდღე იცვამს, ამიტომ კომპანიის ლოგო ოფისის გარეთაც ჩანს. ვამზადებთ ერთ სტილში, თითოეულის ზომით: ლოგო მკერდზე, ზურგზე ან ორივე მხარეს, ბეჭდვით ან ქარგვით. ზამთარში თბილი ჰუდი განსაკუთრებით პრაქტიკული საჩუქარია, მაისური და პოლო კი — ღონისძიებისა და გუნდისთვის.",
+      links: [
+        { href: "/hoodie", label: "ჰუდები" },
+        { href: "/t-shirt", label: "მაისურები" },
+        { href: "/corporate", label: "მაისურების ბრენდირება" },
+      ],
+    },
+    {
+      h2: "საჩუქრების ბრენდირება: მეთოდები",
       bullets: [
-        { term: "DTF ბეჭდვა", text: "ფერადი ლოგო ან ფოტო ნებისმიერ რაოდენობაზე." },
+        { term: "DTF ბეჭდვა", text: "ფერადი ლოგო ან ფოტო ნებისმიერ რაოდენობაზე, ერთი ცალიდანაც." },
         { term: "შოლკოგრაფია", text: "დიდი ტირაჟისთვის: რაც მეტია რაოდენობა, მით იაფია ერთი ცალი." },
         { term: "ქარგვა", text: "დიდი რაოდენობისთვის — პრემიუმ იერი პოლოებზე, ჰუდებზე და კეპებზე." },
       ],

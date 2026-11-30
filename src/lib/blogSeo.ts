@@ -22,7 +22,7 @@ export const BLOG_INDEX_SEO = {
 /** /blog heading, intro and the two sections (BlogPage + the /blog prerender). */
 export const BLOG_INDEX_H1 = "maika.ge ბლოგი";
 export const BLOG_INDEX_INTRO =
-  "რჩევები ტანსაცმელზე ბეჭდვაზე, დიზაინსა და შეკვეთაზე — და ჩვენი პარტნიორობები, კოლაბორაციები და ივენთები.";
+  "რჩევები მაისურებზე და ჰუდებზე ბეჭდვასა და ქარგვაზე, დიზაინსა და შეკვეთაზე — და ჩვენი პარტნიორობები, კოლაბორაციები და ივენთები.";
 export const BLOG_ARTICLES_HEADING = "სტატიები და რჩევები";
 export const BLOG_PARTNERS_HEADING = "პარტნიორობები და კოლაბორაციები";
 /** Posts whose slug starts with this are partnership / collab posts. */

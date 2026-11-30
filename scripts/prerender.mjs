@@ -281,6 +281,10 @@ const STYLE = {
   footer: "margin:32px 0 0;font-size:14px",
   ul: "margin:0 0 16px;padding-left:20px;list-style:disc",
   li: "margin:0 0 6px",
+  // Service-page tables (seo.mjs serviceTableHtml): the /maisurebze-bechdva prices.
+  table: "width:100%;border-collapse:collapse;margin:0 0 16px;text-align:left",
+  th: "padding:6px 12px 6px 0;border-bottom:1px solid currentColor;font-weight:700",
+  td: "padding:6px 12px 6px 0;border-bottom:1px solid rgba(127,127,127,.35)",
   card: "margin:0 0 24px",
   cardImg: "display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;border-radius:12px;margin:0 0 12px",
   gallery: "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:0 0 24px;padding:0;list-style:none",
