@@ -528,6 +528,8 @@ async function findOrCreateBotLabel(): Promise<string | null> {
 async function labelBotConversation(admin: Admin, key: string): Promise<void> {
   const look = contactLookup(key);
   if (!look) return;
+  // 2026-11-30: the name no longer waits for the label (Instagram has no labels).
+  await rememberContactNames(admin, key).catch(() => {});
   const { data: done } = await admin.from("social_contacts").select("bot_labeled_at").eq("conversation_key", key).maybeSingle();
   if ((done as { bot_labeled_at?: string | null } | null)?.bot_labeled_at) return;
   const labelId = await botLabel();
@@ -546,9 +548,7 @@ async function labelBotConversation(admin: Admin, key: string): Promise<void> {
     conversation_key: key, channel: look.channel, bot_labeled_at: new Date().toISOString(),
   });
   if (error) log("warn", `bot label mark failed (${error.code ?? "?"})`);
-  if (!(await admin.from("social_contacts").select("name").eq("conversation_key", key).maybeSingle()).data?.name) {
-    await rememberContactNames(admin, key).catch(() => {});
-  }
+  else log("info", `bot label assigned (${look.channel})`);
 }
 
 function autoReplyDeps(admin: Admin): AutoReplyDeps {
@@ -629,7 +629,9 @@ function autoReplyDeps(admin: Admin): AutoReplyDeps {
         .maybeSingle();
       warn("send record", error);
       // BOT LABEL (add-only, 2026-11-27): mark the chat in Business Suite.
-      labelBotConversation(admin, key).catch(() => {});
+      // 2026-11-30: a bare promise died with the request (no label, no log) —
+      // keep it alive with waitUntil like the other background work.
+      runInBackground(labelBotConversation(admin, key), "bot label");
       return (data as { id?: string } | null)?.id ?? null;
     },
     markSent: async (id, messageId) => {
