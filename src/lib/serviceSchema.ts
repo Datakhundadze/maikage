@@ -42,6 +42,12 @@ export interface ServiceSchemaInput {
   description: string;
   faqHeading: string;
   faq: readonly FaqItem[];
+  /**
+   * Service.image — absolute URLs of real-work photos on the page (the kit
+   * galleries). Left out of the object entirely when empty or not given, so
+   * every page without a gallery keeps exactly its previous schema.
+   */
+  images?: readonly string[];
 }
 
 /** Service + FAQPage + BreadcrumbList — the same three on the live page and in the static file. */
@@ -55,6 +61,7 @@ export function buildServiceSchemas(input: ServiceSchemaInput): object[] {
       serviceType: input.serviceType,
       description: input.description,
       url,
+      ...(input.images && input.images.length > 0 ? { image: [...input.images] } : {}),
       provider: PROVIDER,
       areaServed: [
         { "@type": "Country", name: "Georgia" },
