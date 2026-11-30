@@ -32,6 +32,7 @@ import { calculatePrice, getBackPrintExtras } from "@/lib/pricing";
 import { LEAD_TIME_KA } from "@/lib/leadTime";
 import { FAQ_DELIVERY_PRICES, type FaqItem } from "@/lib/faqContent";
 import { buildServiceSchemas, SERVICE_CONTACT } from "@/lib/serviceSchema";
+import { SITE_URL } from "@/lib/seoSchemas";
 import {
   SERVICE_LINKS,
   SERVICE_PAGE_NAMES,
@@ -73,6 +74,12 @@ export interface ServiceSection {
   body?: string;
   /** Table after the paragraph, before any list. */
   table?: ServiceTable;
+  /**
+   * Photo gallery of real finished work after the paragraph (and table),
+   * before any list: a grid of same-ratio tiles, lazy-loaded, explicit size.
+   * Files under public/portfolio/; alt texts never name a client.
+   */
+  gallery?: ServiceImage[];
   bullets?: ServiceBullet[];
   /** Numbered steps (<ol>). */
   steps?: string[];
@@ -547,6 +554,58 @@ const KIT_LIMITS_KA =
 const PARTNERS_KA =
   "ვართ დინამო თბილისის ოფიციალური პარტნიორი და ვთანამშრომლობთ Nike-ის ოფიციალურ წარმომადგენლობასთან საქართველოში.";
 
+// ── Real-work kit photos (public/portfolio/kits/) ───────────────────────────
+//
+// Finished kits from real orders, photographed in the showroom (EXIF / GPS
+// stripped, cropped to 4:5, 960×1200 WebP). Alt texts describe what is
+// visible — colours, shirt / shorts, front / back, surname and number — and
+// never name the client company, club or brand on the kit.
+
+const KIT_PHOTO = { width: 960, height: 1200 } as const;
+const kitPhoto = (file: string, alt: string): ServiceImage => ({ src: `/portfolio/kits/${file}.webp`, alt, ...KIT_PHOTO });
+
+export const FOOTBALL_KITS_GALLERY: ServiceImage[] = [
+  kitPhoto(
+    "fekhburtis-forma-tsiteli-gvari-nomeri",
+    "maika.ge-ზე შეკერილი წითელი ფეხბურთის მაისური ზურგიდან — თეთრი გვარი, დიდი ნომერი 7 და კომპანიის ლოგო ზედა ნაწილში",
+  ),
+  kitPhoto(
+    "fekhburtis-maisurebi-shavi-tsiteli-nomeri",
+    "შავი და წითელი ფეხბურთის მაისურები თეთრი საყელოთი — შავზე მკერდზე კომპანიის ლოგო, წითელზე ზურგზე ნომერი 13 და წარწერა",
+  ),
+  kitPhoto(
+    "fekhburtis-maisurebi-tsiteli-emblema-tsartsera",
+    "წითელი ფეხბურთის მაისურები თეთრი საყელოთი და სახელოს კიდეებით — წინ გუნდის ემბლემა მკერდზე, ზურგზე გუნდის სახელი",
+  ),
+  kitPhoto(
+    "fekhburtis-forma-tsiteli-maisuri-tetri-shorti",
+    "ფეხბურთის ფორმის კომპლექტი: წითელი მაისური კომპანიის ლოგოთი მკერდზე და თეთრი შორტი წითელი ნომრით 13",
+  ),
+  kitPhoto(
+    "savarjisho-maisurebi-shavi-emblema-gvari",
+    "შავი სავარჯიშო მაისურები — წინ გუნდის ემბლემა მკერდზე, ზურგზე მოთამაშის ინიციალი და გვარი თეთრი ასოებით",
+  ),
+  kitPhoto(
+    "fekhburtis-maisurebi-tsiteli-mokle-grdzeli-sakhelo",
+    "წითელი მოკლესახელოიანი ფეხბურთის მაისური ნომრით 7 და იმავე ფერის გრძელსახელოიანი მაისური, ორივეზე ლოგო მკერდზე",
+  ),
+  kitPhoto(
+    "fekhburtis-maisuri-muqi-lurji-nomeri",
+    "მუქი ლურჯი ფეხბურთის მაისური სამკუთხა საყელოთი და თეთრი გვერდითი ჩასმებით — წინ ინიციალები და თეთრი ნომერი 7",
+  ),
+  kitPhoto(
+    "sabavshvo-fekhburtis-forma-kviteli-nomeri",
+    "საბავშვო ფეხბურთის ფორმა: ყვითელი მაისური მუქი ლურჯი ნომრით 5 ზურგზე და მუქი ლურჯი შორტი",
+  ),
+];
+
+export const BASKETBALL_KITS_GALLERY: ServiceImage[] = [
+  kitPhoto(
+    "kalatburtis-forma-tetri-shavi",
+    "თეთრი კალათბურთის უმკლავო მაისური შავი საყელოთი და გვერდებით, იმავე ფერების შორტით — მკერდზე გუნდის სახელი ქართულად და ლოგოები",
+  ),
+];
+
 // ── /fekhburtis-formebi ─────────────────────────────────────────────────────
 
 export const FOOTBALL_KITS_PAGE: ServicePageCopy = {
@@ -576,6 +635,11 @@ export const FOOTBALL_KITS_PAGE: ServicePageCopy = {
         { term: "გუნდის ლოგო", text: "მაისურზე, დიზაინით შეთანხმებულ ადგილას. ფერად ლოგოს DTF ბეჭდვით ვიტანთ." },
         { term: "გვარი და ნომერი", text: "თითოეულ მოთამაშეზე ცალ-ცალკე, თერმული ბეჭდვით (FLEX) ან DTF-ით." },
       ],
+    },
+    {
+      h2: "ჩვენ მიერ შეკერილი ფორმები",
+      body: "ყველა ფოტო ჩვენი რეალური შეკვეთიდანაა: ფორმები გუნდებისთვის, კომპანიებისთვის და ბავშვთა გუნდებისთვის — მაისური და შორტი ლოგოთი, გვარით და ნომრით.",
+      gallery: FOOTBALL_KITS_GALLERY,
     },
     {
       h2: "როგორ ვმუშაობთ",
@@ -678,6 +742,11 @@ export const BASKETBALL_KITS_PAGE: ServicePageCopy = {
         { term: "ლოგო ან გუნდის სახელი", text: "მკერდზე ან დიზაინით შეთანხმებულ სხვა ადგილას." },
         { term: "გვარი და ნომერი", text: "თითოეულ მოთამაშეზე ცალ-ცალკე, თერმული ბეჭდვით (FLEX) ან DTF-ით." },
       ],
+    },
+    {
+      h2: "ჩვენ მიერ შეკერილი კალათბურთის ფორმა",
+      body: "ფოტო ჩვენი რეალური შეკვეთიდანაა: უმკლავო მაისური და შორტი გუნდის ფერებში, გუნდის სახელით და ლოგოებით.",
+      gallery: BASKETBALL_KITS_GALLERY,
     },
     {
       h2: "როგორ შევუკვეთო",
@@ -2182,5 +2251,11 @@ export function serviceSchemas(page: ServicePageCopy): object[] {
     description: page.seo.description,
     faqHeading: page.faqHeading,
     faq: page.faq,
+    images: serviceGalleryImages(page).map((img) => `${SITE_URL}${img.src}`),
   });
+}
+
+/** Every section gallery photo of a page, in page order (none → []). */
+export function serviceGalleryImages(page: ServicePageCopy): ServiceImage[] {
+  return page.sections.flatMap((s) => s.gallery ?? []);
 }

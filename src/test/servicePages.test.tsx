@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import ServicePage from "@/pages/ServicePage";
@@ -16,6 +16,8 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 import {
   BACK_PRINT_EXTRAS,
+  BASKETBALL_KITS_GALLERY,
+  FOOTBALL_KITS_GALLERY,
   ORDERABLE_PRODUCTS,
   PRICE_TABLE,
   PRICE_TABLE_ROWS,
@@ -24,6 +26,7 @@ import {
   SERVICE_PAGE_LIST,
   SERVICE_PAGES,
   SPORT_KITS_PAGE,
+  serviceGalleryImages,
   serviceSchemas,
   type ServicePageCopy,
 } from "@/lib/serviceCopy";
@@ -978,4 +981,147 @@ describe("phase 4 industry pages", () => {
       expect(linkedFrom.length, p.path).toBeGreaterThanOrEqual(2);
     });
   }
+});
+
+// ── Real-work kit galleries (/fekhburtis-formebi, /kalatburtis-formebi) ─────
+
+/** Pixel size from a WebP file header (lossy VP8, lossless VP8L or extended VP8X). */
+function webpSize(buf: Buffer): { width: number; height: number } {
+  expect(buf.toString("ascii", 0, 4)).toBe("RIFF");
+  expect(buf.toString("ascii", 8, 12)).toBe("WEBP");
+  const chunk = buf.toString("ascii", 12, 16);
+  if (chunk === "VP8 ") return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+  if (chunk === "VP8L") {
+    const b = buf.readUInt32LE(21);
+    return { width: (b & 0x3fff) + 1, height: ((b >> 14) & 0x3fff) + 1 };
+  }
+  if (chunk === "VP8X") return { width: buf.readUIntLE(24, 3) + 1, height: buf.readUIntLE(27, 3) + 1 };
+  throw new Error(`unknown WebP chunk ${chunk}`);
+}
+
+describe("kit galleries — real finished kits", () => {
+  const football = SERVICE_PAGES["fekhburtis-formebi"];
+  const basketball = SERVICE_PAGES["kalatburtis-formebi"];
+  const galleryOf = (p: ServicePageCopy) => p.sections.filter((s) => s.gallery?.length);
+  const all = [...FOOTBALL_KITS_GALLERY, ...BASKETBALL_KITS_GALLERY];
+  // Client companies, clubs and brands visible on the photographed kits.
+  const CLIENT_NAMES =
+    /bdo|kontakt|კონტაქტ|merani|მერანი|duta|დუტა|binatov|ბინატოვ|betlive|ბეთლაივ|ლიტვური|საცხობ|georgia|dinamo|დინამო|zagreb|ზაგრებ|rubicon/i;
+
+  it("football: one gallery section, 8 photos in the owner's order; basketball: 1 photo", () => {
+    expect(galleryOf(football)).toHaveLength(1);
+    const [fs] = galleryOf(football);
+    expect(fs.h2).toBe("ჩვენ მიერ შეკერილი ფორმები");
+    expect(fs.gallery).toBe(FOOTBALL_KITS_GALLERY);
+    expect(FOOTBALL_KITS_GALLERY.map((i) => i.src)).toEqual([
+      "/portfolio/kits/fekhburtis-forma-tsiteli-gvari-nomeri.webp",
+      "/portfolio/kits/fekhburtis-maisurebi-shavi-tsiteli-nomeri.webp",
+      "/portfolio/kits/fekhburtis-maisurebi-tsiteli-emblema-tsartsera.webp",
+      "/portfolio/kits/fekhburtis-forma-tsiteli-maisuri-tetri-shorti.webp",
+      "/portfolio/kits/savarjisho-maisurebi-shavi-emblema-gvari.webp",
+      "/portfolio/kits/fekhburtis-maisurebi-tsiteli-mokle-grdzeli-sakhelo.webp",
+      "/portfolio/kits/fekhburtis-maisuri-muqi-lurji-nomeri.webp",
+      "/portfolio/kits/sabavshvo-fekhburtis-forma-kviteli-nomeri.webp",
+    ]);
+    expect(galleryOf(basketball)).toHaveLength(1);
+    expect(galleryOf(basketball)[0].gallery).toEqual(BASKETBALL_KITS_GALLERY);
+    expect(BASKETBALL_KITS_GALLERY).toHaveLength(1);
+    // No other page has a gallery.
+    for (const p of SERVICE_PAGE_LIST) if (p !== football && p !== basketball) expect(galleryOf(p), p.path).toHaveLength(0);
+    // The stock photos at the top stay as they were.
+    expect(football.images?.map((i) => i.src)).toEqual([
+      "/products/sport/team-kit-black-green.webp",
+      "/products/sport/team-kit-yellow.webp",
+      "/products/sport/team-kit-23.webp",
+      "/products/sport/team-kit-navy.webp",
+    ]);
+  });
+
+  it("every file exists in public/, is a WebP of the declared size, and the set stays small", () => {
+    let total = 0;
+    for (const img of all) {
+      expect(img.src).toMatch(/^\/portfolio\/kits\/[a-z0-9-]+\.webp$/);
+      const buf = readFileSync(path.join(ROOT, "public", img.src));
+      total += buf.length;
+      expect(buf.length, img.src).toBeLessThan(300 * 1024);
+      expect(webpSize(buf), img.src).toEqual({ width: img.width, height: img.height });
+      expect(img.width / img.height).toBeCloseTo(4 / 5, 5);
+    }
+    expect(total).toBeLessThan(2.5 * 1024 * 1024);
+  });
+
+  it("alt texts: non-empty, unique, Georgian, specific, no client names, no price, owner's wording", () => {
+    expect(new Set(all.map((i) => i.alt)).size).toBe(all.length);
+    for (const { alt } of all) {
+      expect(alt.trim().length, alt).toBeGreaterThan(40);
+      expect(alt).toMatch(/[ა-ჰ]/);
+      expect(alt).toMatch(/მაისურ/);
+      expect(alt).not.toMatch(CLIENT_NAMES);
+      expect(alt).not.toMatch(/[Ѐ-ӿ]/);
+      for (const w of alt.match(/[A-Za-z][A-Za-z0-9]*/g) ?? []) expect(["maika", "ge"], `"${w}" in: ${alt}`).toContain(w);
+      expect(alt).not.toContain("₾");
+      expect(alt).not.toMatch(/ლარ/);
+      expect(containsPrice(alt)).toBe(false);
+      expect(alt).not.toContain("ტანსაცმელზე");
+      expect(alt).not.toContain("ნარეცხი");
+      expect(alt).not.toMatch(/ზოლ/); // the pages say striped kits are not made
+    }
+    // Kids' kit and shorts are shown.
+    expect(FOOTBALL_KITS_GALLERY.some((i) => i.alt.startsWith("საბავშვო"))).toBe(true);
+    expect(FOOTBALL_KITS_GALLERY.filter((i) => i.alt.includes("შორტი")).length).toBeGreaterThanOrEqual(2);
+    for (const p of [football, basketball]) {
+      for (const s of galleryOf(p)) {
+        expect(`${s.h2} ${s.body}`).not.toMatch(CLIENT_NAMES);
+        expect(`${s.h2} ${s.body}`).not.toMatch(/₾|ლარ/);
+      }
+    }
+  });
+
+  it("static HTML: the gallery's <img> tags with alt, absolute-path src and size", () => {
+    for (const p of [football, basketball]) {
+      const html = servicePageHtml(p, { esc, link, style });
+      for (const img of serviceGalleryImages(p)) {
+        expect(html).toContain(
+          `<li><img src="${img.src}" alt="${esc(img.alt)}" width="${img.width}" height="${img.height}" loading="lazy" decoding="async" style="">`,
+        );
+      }
+      expect(html.match(/data-service-gallery/g)).toHaveLength(1);
+    }
+    expect(servicePageHtml(SERVICE_PAGES["dtf-bechdva"], { esc, link, style })).not.toContain("data-service-gallery");
+  });
+
+  it("JSON-LD: Service.image lists the gallery photos (absolute); pages without a gallery have no image", () => {
+    const [fs] = serviceSchemas(football) as [{ image?: string[] }];
+    expect(fs.image).toEqual(FOOTBALL_KITS_GALLERY.map((i) => `https://maika.ge${i.src}`));
+    const [bs] = serviceSchemas(basketball) as [{ image?: string[] }];
+    expect(bs.image).toEqual(["https://maika.ge/portfolio/kits/kalatburtis-forma-tetri-shavi.webp"]);
+    for (const p of SERVICE_PAGE_LIST) {
+      if (p === football || p === basketball) continue;
+      expect("image" in (serviceSchemas(p)[0] as object), p.path).toBe(false);
+    }
+  });
+
+  it("live: renders every photo lazily with its alt; a tap opens the viewer", async () => {
+    render(
+      <HelmetProvider>
+        <MemoryRouter initialEntries={[football.path]}>
+          <ServicePage slug={football.slug} />
+        </MemoryRouter>
+      </HelmetProvider>,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "ჩვენ მიერ შეკერილი ფორმები" })).toBeInTheDocument();
+    for (const img of FOOTBALL_KITS_GALLERY) {
+      const el = screen.getByAltText(img.alt);
+      expect(el).toHaveAttribute("src", img.src);
+      expect(el).toHaveAttribute("width", String(img.width));
+      expect(el).toHaveAttribute("height", String(img.height));
+      expect(el).toHaveAttribute("loading", "lazy");
+      expect(el).toHaveAttribute("decoding", "async");
+    }
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: FOOTBALL_KITS_GALLERY[2].alt }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(FOOTBALL_KITS_GALLERY[2].alt);
+    expect(dialog).toHaveTextContent(`3 / ${FOOTBALL_KITS_GALLERY.length}`);
+  });
 });

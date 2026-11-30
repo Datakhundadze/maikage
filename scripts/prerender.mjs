@@ -293,6 +293,9 @@ const STYLE = {
   // Corporate work gallery (seo.mjs corporateWorkHtml): square tiles, 4 across
   // in the 720px column, 2 on a phone (same auto-fill grid as /portfolio).
   squareImg: "display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;border-radius:12px",
+  // Service-page kit galleries (seo.mjs serviceGalleryHtml): 4:5 tiles in the
+  // same auto-fill grid.
+  portraitImg: "display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:12px",
   chips: "display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:0;list-style:none;font-size:14px",
   chip: "margin:0;padding:2px 12px;border:1px solid currentColor;border-radius:999px;opacity:.8",
 };

@@ -494,6 +494,25 @@ export function serviceTableHtml(table, { esc, style }) {
   ].join("");
 }
 
+/**
+ * A service section's real-work photo gallery (lib/serviceCopy.ts
+ * ServiceSection.gallery — the kit photos on /fekhburtis-formebi and
+ * /kalatburtis-formebi): a <ul> of <img> tags with the live page's src
+ * (absolute path), Georgian alt, width / height, lazy-loaded; 4:5 tiles.
+ */
+export function serviceGalleryHtml(images, { esc, style }) {
+  return (
+    `<ul data-service-gallery="" style="${style.gallery ?? style.ul}">\n` +
+    images
+      .map(
+        (img) =>
+          `<li><img src="${esc(img.src)}" alt="${esc(img.alt)}" width="${esc(img.width)}" height="${esc(img.height)}" loading="lazy" decoding="async" style="${style.portraitImg ?? ""}"></li>`,
+      )
+      .join("\n") +
+    `\n</ul>`
+  );
+}
+
 export function servicePageHtml(page, { esc, link, style }, servicesHtml = "", corporateWork = "", navHtml = null) {
   const links = (list) => `<p style="${style.p}">${list.map((l) => link(l.href, l.label)).join(" · ")}</p>`;
   return [
@@ -509,6 +528,7 @@ export function servicePageHtml(page, { esc, link, style }, servicesHtml = "", c
         `<h2 style="${style.h2}">${esc(s.h2)}</h2>`,
         s.body !== undefined ? `<p style="${style.p}">${esc(s.body)}</p>` : "",
         s.table?.rows?.length ? serviceTableHtml(s.table, { esc, style }) : "",
+        s.gallery?.length ? serviceGalleryHtml(s.gallery, { esc, style }) : "",
         s.bullets?.length
           ? `<ul style="${style.ul}">${s.bullets
               .map((b) => `<li style="${style.li}"><strong>${esc(b.term)}</strong> — ${esc(b.text)}</li>`)
