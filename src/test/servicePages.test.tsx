@@ -16,8 +16,10 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 import {
   BACK_PRINT_EXTRAS,
+  INACTIVE_PRODUCT_SLUGS,
   PRICE_TABLE,
   PRICE_TABLE_ROWS,
+  isOrderableRow,
   PRINTING_PAGE,
   SERVICE_CONTACT,
   SERVICE_PAGE_LIST,
@@ -47,6 +49,8 @@ import { PRICES, calculatePrice, getBackPrintExtras } from "@/lib/pricing";
 import { EN_PATH_FOR_KA } from "@/lib/enPages";
 import { LEAD_TIME_KA } from "@/lib/leadTime";
 import { productTypeKa } from "@/lib/i18n";
+import { HIDDEN_PRODUCTS, SUB_PRODUCTS, TEMP_UNAVAILABLE_PRODUCTS } from "@/lib/catalog";
+import { BLOG_INDEX_INTRO, BLOG_INDEX_SEO } from "@/lib/blogSeo";
 import { BRAND_SLUGS, LANDING_PRODUCT_SLUGS, resolveBrandSlug, resolveProductSlug } from "@/lib/productSlugs";
 import {
   CONTACT,
@@ -110,7 +114,7 @@ const LATIN_ALLOWED = new Set([
   // phone-case models (owner's list for /korporatiuli-sachukrebi)
   "iPhone", "Xiaomi", "Samsung",
   // catalog brand names (SUB_PRODUCTS) in the /maisurebze-bechdva price table
-  "GILDAN", "KIDS", "HUMMER", "TH", "Sol", "s" /* Sol's */, "Khundadze", "GIORDANO", "NIKE", "JEL",
+  "GILDAN", "HUMMER", "TH", "Sol", "s" /* Sol's */, "Khundadze", "GIORDANO", "JEL",
 ]);
 const FORBIDDEN_BRANDS = /adidas|under\s*armou?r|chanel|armani/i;
 
@@ -235,16 +239,16 @@ describe("service pages — prices come from pricing.ts only", () => {
     const section = PRINTING_PAGE.sections.find((s) => s.h2 === "ფასები")!;
     expect(section.table).toBe(PRICE_TABLE);
     expect(PRICE_TABLE.head).toEqual(["მოდელი", "ფასი ბეჭდვით"]);
-    // Every row priced — none dropped while the catalog has every brand.
+    // Every orderable row priced, every switched-off one left out.
     expect(PRICE_TABLE.rows).toEqual(
-      PRICE_TABLE_ROWS.map(([label, product, brand]) => [label, `${fromPrice(product, brand)} ₾`]),
+      PRICE_TABLE_ROWS.filter(isOrderableRow).map(([label, product, brand]) => [label, `${fromPrice(product, brand)} ₾`]),
     );
     // fromPrice = the front-only tier calculatePrice charges.
     for (const [, product, brand] of PRICE_TABLE_ROWS) {
       expect(fromPrice(product, brand)).toBe(PRICES[brand ?? product].frontOnly);
     }
     // The main garments are all there.
-    for (const label of ["მაისური GILDAN", "პოლო მაისური", "ჰუდი GILDAN", "ბომბერი GILDAN", "ელვიანი ჰუდი JEL"]) {
+    for (const label of ["მაისური GILDAN", "ჰუდი GILDAN", "ჰუდი JEL", "მოხარშული ქსოვილის ჰუდი", "ბომბერი GILDAN", "ტელეფონის ქეისი"]) {
       expect(PRICE_TABLE.rows.map((r) => r[0])).toContain(label);
     }
     // Back-print surcharges: the size picker's numbers, one pair for every row with a back.
@@ -257,6 +261,33 @@ describe("service pages — prices come from pricing.ts only", () => {
       { term: "ზურგზე პატარა წარწერა ან ლოგო", text: `+${BACK_PRINT_EXTRAS!.small} ₾ ერთ ცალზე` },
       { term: "ზურგზე დიდი პრინტი", text: `+${BACK_PRINT_EXTRAS!.big} ₾ ერთ ცალზე` },
     ]);
+  });
+
+  it("the price table lists only what a customer can order now", () => {
+    const listed = new Set(PRICE_TABLE.rows.map((r) => r[0]));
+    for (const row of PRICE_TABLE_ROWS) {
+      const [label, product, brand, slug] = row;
+      if (!listed.has(label)) continue;
+      // Offered by the constructor's picker (ProductConfigPanel: catalog.ts).
+      expect(HIDDEN_PRODUCTS.has(product), label).toBe(false);
+      expect(TEMP_UNAVAILABLE_PRODUCTS.has(product), label).toBe(false);
+      if (brand !== null) expect(SUB_PRODUCTS[product], label).toContain(brand);
+      // Its storefront products row is switched on.
+      if (slug !== null) expect(INACTIVE_PRODUCT_SLUGS.has(slug), label).toBe(false);
+    }
+    // Owner's list of 30.11.2026 (products.is_active = false).
+    for (const label of [
+      "მაისური NIKE",
+      "პოლო მაისური",
+      "საბავშვო მაისური GILDAN KIDS",
+      "საბავშვო ჰუდი GILDAN KIDS",
+      "ელვიანი ჰუდი JEL",
+      "ელვიანი მოხარშული ქსოვილის ჰუდი",
+      "ჭიქა",
+    ]) {
+      expect(listed.has(label), label).toBe(false);
+    }
+    expect(PRICE_TABLE.rows).toHaveLength(16);
   });
 
   it("every ₾ amount on the printing page is a pricing.ts or courier number", () => {
@@ -578,7 +609,7 @@ const PHASE2: Record<string, { phrase: string; extra?: string[] }> = {
   "/kalatburtis-formebi": { phrase: "კალათბურთის ფორმები" },
   "/dtf-bechdva": { phrase: "DTF ბეჭდვა" },
   "/shelkografia": { phrase: "შოლკოგრაფია" },
-  "/logos-kargva": { phrase: "ლოგოს ქარგვა", extra: ["ქარგვა ტანსაცმელზე"] },
+  "/logos-kargva": { phrase: "ლოგოს ქარგვა", extra: ["ლოგოს ქარგვა პოლოებზე, ჰუდებზე და კეპებზე"] },
   "/chiqaze-bechdva": { phrase: "ჭიქაზე ბეჭდვა" },
   "/korporatiuli-sachukrebi": { phrase: "კორპორატიული საჩუქრები" },
   "/maisurebi-kartuli-tsartserebit": { phrase: "მაისურები ქართული წარწერით" },
@@ -686,8 +717,11 @@ describe("SEO pass 30.11 — prices, DTF, branding", () => {
   const dtf = SERVICE_PAGES["dtf-bechdva"];
   const gifts = SERVICE_PAGES["korporatiuli-sachukrebi"];
 
-  it("owner's wording on the three pages: no „ტანსაცმელზე“, no „ნარეცხი“, no sublimation", () => {
-    for (const p of [PRINTING_PAGE, dtf, gifts]) {
+  it("owner's wording: no „ტანსაცმელზე“, no „ნარეცხი“, no sublimation — every service page, the links, the blog index", () => {
+    for (const t of [BLOG_INDEX_INTRO, BLOG_INDEX_SEO.title, BLOG_INDEX_SEO.description, ...ALL_SERVICE_LINKS.flatMap((l) => [l.label, l.description])]) {
+      expect(t).not.toContain("ტანსაცმელზე");
+    }
+    for (const p of SERVICE_PAGE_LIST) {
       const text = pageTexts(p).join("\n");
       expect(text, p.path).not.toContain("ტანსაცმელზე");
       expect(text, p.path).not.toMatch(/ნარეცხ|სუბლიმ/);

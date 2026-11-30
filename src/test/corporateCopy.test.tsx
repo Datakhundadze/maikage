@@ -18,9 +18,9 @@ const PAGE_SRC = readFileSync(path.resolve(__dirname, "../pages/CorporatePage.ts
 // Owner-approved text, verbatim (title, description and the three new
 // sections — small / large runs, gifts, documents — from the SEO pass of 30.11).
 const APPROVED = {
-  title: "მაისურების ბრენდირება და კორპორატიული საჩუქრები | Maika.ge",
+  title: "მაისურების ბრენდირება ლოგოთი — ჰუდები, საჩუქრები | Maika.ge",
   description:
-    "მაისურების ბრენდირება და კორპორატიული საჩუქრები ლოგოთი: მაისურები, ჰუდები, ჩანთები, კეპები. DTF, შოლკოგრაფია, ქარგვა. ინვოისი. თბილისი, დინამო არენა.",
+    "მაისურების და ჰუდების ბრენდირება კომპანიის ლოგოთი: DTF, შოლკოგრაფია, ქარგვა. ინვოისი, ხელშეკრულება, ზედნადები. თბილისი, დინამო არენა.",
   h1: "მაისურების ბრენდირება კომპანიის ლოგოთი",
   h2: "ბრენდირებული პროდუქცია კომპანიებისა და გუნდებისთვის",
   intro:
@@ -106,6 +106,11 @@ describe("lib/corporateCopy.ts", () => {
     expect(linkOf("ჰუდები და მაისურები საჩუქრად")).toEqual({ href: "/korporatiuli-sachukrebi", label: "კორპორატიული საჩუქრების იდეები" });
     expect(CORPORATE_SEO.title.length).toBeLessThanOrEqual(60);
     expect(CORPORATE_SEO.description.length).toBeLessThanOrEqual(155);
+    // „კორპორატიული საჩუქრები“ belongs to /korporatiuli-sachukrebi alone.
+    for (const t of [CORPORATE_SEO.title, CORPORATE_SEO.description, CORPORATE_H1]) {
+      expect(t).not.toContain("კორპორატიული საჩუქრები");
+      expect(t).toContain("ბრენდირება");
+    }
     expect(linkOf("ვისთან ვთანამშრომლობთ")).toEqual({ href: "/portfolio", label: "პორტფოლიო" });
     expect(CORPORATE_COPY.sections.some((s) => s.priceLead)).toBe(false);
   });

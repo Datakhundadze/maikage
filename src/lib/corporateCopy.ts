@@ -20,12 +20,13 @@ import { buildServiceSchemas } from "@/lib/serviceSchema";
 export const CORPORATE_H1 = "მაისურების ბრენდირება კომპანიის ლოგოთი";
 
 export const CORPORATE_SEO = {
-  // ≤60 characters (was 74, cut in results). Both queries the page ranks
-  // for (Search Console, 11.2026): „მაისურების ბრენდირება“ and
-  // „კორპორატიული საჩუქრები“.
-  title: "მაისურების ბრენდირება და კორპორატიული საჩუქრები | Maika.ge",
+  // ≤60 characters (was 74, cut in results). Target: „მაისურების
+  // ბრენდირება“. „კორპორატიული საჩუქრები“ is /korporatiuli-sachukrebi's
+  // phrase only — not in this title, description or H1, so the two pages
+  // never compete for it (src/test/corporateCopy.test.tsx checks).
+  title: "მაისურების ბრენდირება ლოგოთი — ჰუდები, საჩუქრები | Maika.ge",
   description:
-    "მაისურების ბრენდირება და კორპორატიული საჩუქრები ლოგოთი: მაისურები, ჰუდები, ჩანთები, კეპები. DTF, შოლკოგრაფია, ქარგვა. ინვოისი. თბილისი, დინამო არენა.",
+    "მაისურების და ჰუდების ბრენდირება კომპანიის ლოგოთი: DTF, შოლკოგრაფია, ქარგვა. ინვოისი, ხელშეკრულება, ზედნადები. თბილისი, დინამო არენა.",
 } as const;
 
 export const CORPORATE_COPY: LandingCopy = {

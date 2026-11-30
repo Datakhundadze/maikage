@@ -19,7 +19,7 @@
 // Facts: owner-confirmed for this page (print methods, A3 maximum, printing
 // on a brought item, team-kit minimum and limits). Partner brands: Dinamo and
 // Nike only; everyone else stays generic.
-import { SUB_PRODUCTS, type ProductType } from "@/lib/catalog";
+import { HIDDEN_PRODUCTS, SUB_PRODUCTS, TEMP_UNAVAILABLE_PRODUCTS, type ProductType } from "@/lib/catalog";
 import { fromPrice } from "@/lib/landingPrice";
 import { calculatePrice, getBackPrintExtras } from "@/lib/pricing";
 import { LEAD_TIME_KA } from "@/lib/leadTime";
@@ -121,40 +121,72 @@ const HOODIE_FROM = priceOf("Hoodie");
 // into calculatePrice with nothing on the back and no Studio surcharge (the
 // price card before anything is added), the back-print surcharges come from
 // getBackPrintExtras (the size picker's numbers). Nothing is typed here.
+//
+// Which rows show: only what a customer can order now —
+//   1. the product is offered by the constructor's picker (not in catalog.ts
+//      HIDDEN_PRODUCTS / TEMP_UNAVAILABLE_PRODUCTS) and the brand is still in
+//      SUB_PRODUCTS;
+//   2. its storefront `products` row is active: INACTIVE_PRODUCT_SLUGS below
+//      is the owner's switched-off list (products.is_active = false). The
+//      constructor itself reads catalog.ts, not that column, so this list is
+//      kept here by hand — edit it when a product is switched on or off in
+//      the admin (src/test/servicePages.test.tsx checks the table against it).
+// Phone Case has no `products` row (slug null): the constructor and /phone-case
+// sell it, so rule 1 alone decides.
 
-/** [row label, catalog product, catalog brand (SUB_PRODUCTS) or null for a brandless product]. */
-export type PriceTableRow = readonly [label: string, product: ProductType, brand: string | null];
+/** [row label, catalog product, catalog brand or null, storefront products.slug or null]. */
+export type PriceTableRow = readonly [label: string, product: ProductType, brand: string | null, slug: string | null];
 
-/** The price table's rows, in display order. A brand no longer in the catalog drops out. */
+/** Every candidate row, in display order — switched-off ones are filtered out below. */
 export const PRICE_TABLE_ROWS: readonly PriceTableRow[] = [
-  ["მაისური GILDAN", "T-Shirt", "GILDAN"],
-  ["საბავშვო მაისური GILDAN KIDS", "T-Shirt", "GILDAN KIDS"],
-  ["მაისური TH", "T-Shirt", "TH"],
-  ["პოლო მაისური", "T-Shirt", "Polo"],
-  ["მაისური Sol's", "T-Shirt", "Sol's"],
-  ["მაისური Khundadze", "T-Shirt", "Khundadze"],
-  ["პრემიუმ მაისური GILDAN HUMMER", "T-Shirt", "GILDAN HUMMER"],
-  ["oversize მაისური", "T-Shirt", "Oversize"],
-  ["მოხარშული ქსოვილის მაისური", "T-Shirt", "JEL T-Shirt"],
-  ["მაისური GIORDANO", "T-Shirt", "GIORDANO"],
-  ["მაისური NIKE", "T-Shirt", "NIKE"],
-  ["ჰუდი GILDAN", "Hoodie", "GILDAN Hoodie"],
-  ["საბავშვო ჰუდი GILDAN KIDS", "Hoodie", "GILDAN KIDS Hoodie"],
-  ["ჰუდი JEL", "Hoodie", "JEL Standard Hoodie"],
-  ["მოხარშული ქსოვილის ჰუდი", "Hoodie", "Premium Washed Hoodie"],
-  ["ელვიანი ჰუდი JEL", "Hoodie", "JEL Standard Zipper"],
-  ["ელვიანი მოხარშული ქსოვილის ჰუდი", "Hoodie", "JEL Zipper"],
-  ["ბომბერი GILDAN", "Hoodie", "GILDAN Bomber"],
-  ["ნაჭრის ჩანთა", "Tote Bag", null],
-  ["კეპი", "Cap", null],
-  ["წინსაფარი", "Apron", null],
-  ["ჭიქა", "Mug", null],
-  ["ტელეფონის ქეისი", "Phone Case", null],
+  ["მაისური GILDAN", "T-Shirt", "GILDAN", "tshirt-gildan"],
+  ["საბავშვო მაისური GILDAN KIDS", "T-Shirt", "GILDAN KIDS", "tshirt-gildan-kids"],
+  ["მაისური TH", "T-Shirt", "TH", "tshirt-th"],
+  ["პოლო მაისური", "T-Shirt", "Polo", "tshirt-polo"],
+  ["მაისური Sol's", "T-Shirt", "Sol's", "tshirt-sols"],
+  ["მაისური Khundadze", "T-Shirt", "Khundadze", "tshirt-khundadze"],
+  ["პრემიუმ მაისური GILDAN HUMMER", "T-Shirt", "GILDAN HUMMER", "tshirt-gildan-hummer"],
+  ["oversize მაისური", "T-Shirt", "Oversize", "tshirt-oversize"],
+  ["მოხარშული ქსოვილის მაისური", "T-Shirt", "JEL T-Shirt", "tshirt-jel"],
+  ["მაისური GIORDANO", "T-Shirt", "GIORDANO", "tshirt-giordano"],
+  ["მაისური NIKE", "T-Shirt", "NIKE", "tshirt-nike"],
+  ["ჰუდი GILDAN", "Hoodie", "GILDAN Hoodie", "hoodie-gildan"],
+  ["საბავშვო ჰუდი GILDAN KIDS", "Hoodie", "GILDAN KIDS Hoodie", "hoodie-gildan-kids"],
+  ["ჰუდი JEL", "Hoodie", "JEL Standard Hoodie", "hoodie-jel-standard"],
+  ["მოხარშული ქსოვილის ჰუდი", "Hoodie", "Premium Washed Hoodie", "hoodie-premium-washed"],
+  ["ელვიანი ჰუდი JEL", "Hoodie", "JEL Standard Zipper", "hoodie-jel-standard-zipper"],
+  ["ელვიანი მოხარშული ქსოვილის ჰუდი", "Hoodie", "JEL Zipper", "hoodie-jel-zipper"],
+  ["ბომბერი GILDAN", "Hoodie", "GILDAN Bomber", "hoodie-gildan-bomber"],
+  ["ნაჭრის ჩანთა", "Tote Bag", null, "tote-bag"],
+  ["კეპი", "Cap", null, "cap"],
+  ["წინსაფარი", "Apron", null, "apron"],
+  ["ჭიქა", "Mug", null, "mug"],
+  ["ტელეფონის ქეისი", "Phone Case", null, null],
 ];
 
-/** fromPrice for a product + brand, or null (brand gone from the catalog, or no price). */
-function rowPrice([, product, brand]: PriceTableRow): number | null {
-  if (brand !== null && !(SUB_PRODUCTS[product] ?? []).includes(brand)) return null;
+/** Storefront `products` rows switched off (is_active = false), owner's list of 30.11.2026. */
+export const INACTIVE_PRODUCT_SLUGS: ReadonlySet<string> = new Set([
+  "tshirt-nike",
+  "tshirt-polo",
+  "tshirt-gildan-kids",
+  "hoodie-jel-zipper",
+  "hoodie-jel-standard-zipper",
+  "hoodie-gildan-kids",
+  "mug",
+  "sport-set",
+]);
+
+/** Can a customer order this row now? (rules 1 and 2 above) */
+export function isOrderableRow([, product, brand, slug]: PriceTableRow): boolean {
+  if (HIDDEN_PRODUCTS.has(product) || TEMP_UNAVAILABLE_PRODUCTS.has(product)) return false;
+  if (brand !== null && !(SUB_PRODUCTS[product] ?? []).includes(brand)) return false;
+  return slug === null || !INACTIVE_PRODUCT_SLUGS.has(slug);
+}
+
+/** fromPrice for an orderable row, or null (not orderable, or no price). */
+function rowPrice(row: PriceTableRow): number | null {
+  if (!isOrderableRow(row)) return null;
+  const [, product, brand] = row;
   try {
     const p = fromPrice(product, brand);
     return Number.isFinite(p) && p > 0 ? p : null;
@@ -163,7 +195,7 @@ function rowPrice([, product, brand]: PriceTableRow): number | null {
   }
 }
 
-/** "{label}" / "{price} ₾" rows; unpriceable rows are left out. */
+/** "{label}" / "{price} ₾" rows; rows that cannot be ordered or priced are left out. */
 export const PRICE_TABLE: ServiceTable = {
   head: ["მოდელი", "ფასი ბეჭდვით"],
   rows: PRICE_TABLE_ROWS.flatMap((row) => {
@@ -232,7 +264,7 @@ const BACK_PRINT_FAQ: FaqItem[] = BACK_PRINT_EXTRAS
           TSHIRT_BOTH_SIDES
             ? ` მაგალითად, მაისური GILDAN ორივე მხარეს ბეჭდვით ${lari(TSHIRT_BOTH_SIDES.small)} ან ${lari(TSHIRT_BOTH_SIDES.big)} ღირს.`
             : ""
-        } კეპზე, წინსაფარზე, ჭიქასა და ქეისზე ერთი მხარე იბეჭდება.`,
+        } კეპზე, წინსაფარზე და ქეისზე ერთი მხარე იბეჭდება.`,
       },
     ]
   : [];
@@ -242,7 +274,7 @@ export const PRINTING_PAGE: ServicePageCopy = {
   path: "/maisurebze-bechdva",
   seo: {
     title: "მაისურებზე ბეჭდვა თბილისში — ფასები, 1–3 დღე | maika.ge",
-    description: `მაისურებზე და ჰუდებზე ბეჭდვა 1 ცალიდან — ფასები ყველა მოდელზე, DTF, შოლკოგრაფია, FLEX და ქარგვა. შეუკვეთე ონლაინ, მზადდება ${LEAD_TIME_KA}ში.`,
+    description: `მაისურებზე და ჰუდებზე ბეჭდვა 1 ცალიდან — ფასები მოდელების მიხედვით, DTF, შოლკოგრაფია, FLEX და ქარგვა. შეუკვეთე ონლაინ, მზადდება ${LEAD_TIME_KA}ში.`,
   },
   name: SERVICE_PAGE_NAMES["maisurebze-bechdva"],
   h1: "მაისურებზე ბეჭდვა თბილისში",
@@ -916,14 +948,14 @@ export const EMBROIDERY_PAGE: ServicePageCopy = {
   slug: "logos-kargva",
   path: "/logos-kargva",
   seo: {
-    title: "ლოგოს ქარგვა ტანსაცმელზე — პოლო, ჰუდი, კეპი | maika.ge",
+    title: "ლოგოს ქარგვა პოლოებზე, ჰუდებზე და კეპებზე | maika.ge",
     description:
       "ლოგოს ქარგვა პოლოებზე, ჰუდებზე და კეპებზე კომპანიებისა და გუნდებისთვის — დიდი რაოდენობისთვის. ინვოისი, ხელშეკრულება, მიწოდება მთელ საქართველოში.",
   },
   name: SERVICE_PAGE_NAMES["logos-kargva"],
-  h1: "ლოგოს ქარგვა ტანსაცმელზე",
+  h1: "ლოგოს ქარგვა პოლოებზე, ჰუდებზე და კეპებზე",
   intro:
-    "ნაქარგი ლოგო ტანსაცმელს პრემიუმ იერს აძლევს და კომპანიის სტილს აჩვენებს. ქარგვა ტანსაცმელზე განსაკუთრებით კარგად გამოიყურება პოლოებზე, ჰუდებზე და კეპებზე. ქარგვას ვაკეთებთ დიდი რაოდენობისთვის — კომპანიებისთვის, სასტუმროებისთვის, კაფე-რესტორნებისთვის, ღონისძიებებისა და გუნდებისთვის.",
+    "ნაქარგი ლოგო ტანსაცმელს პრემიუმ იერს აძლევს და კომპანიის სტილს აჩვენებს. ქარგვა განსაკუთრებით კარგად გამოიყურება პოლოებზე, ჰუდებზე და კეპებზე. ქარგვას ვაკეთებთ დიდი რაოდენობისთვის — კომპანიებისთვის, სასტუმროებისთვის, კაფე-რესტორნებისთვის, ღონისძიებებისა და გუნდებისთვის.",
   heroLinks: [...CONTACT_LINKS, CORPORATE_LINK],
   images: [
     { src: "/products/tshirt/polo-white-front.webp", alt: "თეთრი პოლო მაისური — ლოგოს ქარგვისთვის მკერდზე", width: 830, height: 1005 },
@@ -944,7 +976,7 @@ export const EMBROIDERY_PAGE: ServicePageCopy = {
       ],
     },
     {
-      h2: "როდის ჯობია ქარგვა ტანსაცმელზე",
+      h2: "როდის ჯობია ქარგვა და როდის — ბეჭდვა",
       body: "ქარგვა ჯობია, როცა გინდა გამძლე და „ძვირი“ იერი, ლოგო კი მარტივია და მკაფიო. ძალიან წვრილი დეტალები, ფოტო და ფერის თანდათანობითი გადასვლა ძაფით ზუსტად ვერ გადმოდის — ასეთ დიზაინზე DTF ბეჭდვას ან შოლკოგრაფიას გირჩევთ. რადგან ქარგვას მხოლოდ დიდ რაოდენობაზე ვაკეთებთ, მცირე შეკვეთაზე ფერადი ლოგო DTF-ით იბეჭდება.",
       links: [
         { href: "/dtf-bechdva", label: "DTF ბეჭდვა" },

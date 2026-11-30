@@ -107,7 +107,7 @@ export const LIST_PAGES = {
   // lib/blogSeo.ts BLOG_INDEX_H1 / BLOG_INDEX_INTRO (src/test/blogIndex.test.tsx checks they match).
   blog: {
     h1: "maika.ge ბლოგი",
-    intro: "რჩევები ტანსაცმელზე ბეჭდვაზე, დიზაინსა და შეკვეთაზე — და ჩვენი პარტნიორობები, კოლაბორაციები და ივენთები.",
+    intro: "რჩევები მაისურებზე და ჰუდებზე ბეჭდვასა და ქარგვაზე, დიზაინსა და შეკვეთაზე — და ჩვენი პარტნიორობები, კოლაბორაციები და ივენთები.",
   },
 };
 
