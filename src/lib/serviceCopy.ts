@@ -19,7 +19,14 @@
 // Facts: owner-confirmed for this page (print methods, A3 maximum, printing
 // on a brought item, team-kit minimum and limits). Partner brands: Dinamo and
 // Nike only; everyone else stays generic.
-import { HIDDEN_PRODUCTS, SUB_PRODUCTS, TEMP_UNAVAILABLE_PRODUCTS, type ProductType } from "@/lib/catalog";
+import {
+  FRONT_ONLY_PRODUCTS,
+  HIDDEN_PRODUCTS,
+  PRODUCTS,
+  SUB_PRODUCTS,
+  TEMP_UNAVAILABLE_PRODUCTS,
+  type ProductType,
+} from "@/lib/catalog";
 import { fromPrice } from "@/lib/landingPrice";
 import { calculatePrice, getBackPrintExtras } from "@/lib/pricing";
 import { LEAD_TIME_KA } from "@/lib/leadTime";
@@ -122,71 +129,80 @@ const HOODIE_FROM = priceOf("Hoodie");
 // price card before anything is added), the back-print surcharges come from
 // getBackPrintExtras (the size picker's numbers). Nothing is typed here.
 //
-// Which rows show: only what a customer can order now —
-//   1. the product is offered by the constructor's picker (not in catalog.ts
-//      HIDDEN_PRODUCTS / TEMP_UNAVAILABLE_PRODUCTS) and the brand is still in
-//      SUB_PRODUCTS;
-//   2. its storefront `products` row is active: INACTIVE_PRODUCT_SLUGS below
-//      is the owner's switched-off list (products.is_active = false). The
-//      constructor itself reads catalog.ts, not that column, so this list is
-//      kept here by hand — edit it when a product is switched on or off in
-//      the admin (src/test/servicePages.test.tsx checks the table against it).
-// Phone Case has no `products` row (slug null): the constructor and /phone-case
-// sell it, so rule 1 alone decides.
+// Which rows show: exactly what the constructor's picker offers
+// (components/ProductConfigPanel.tsx) — catalog.ts PRODUCTS minus
+// HIDDEN_PRODUCTS and TEMP_UNAVAILABLE_PRODUCTS, and for each product its
+// SUB_PRODUCTS brands (a brandless product is one row). So a paused product
+// (Mug until December) or a removed brand drops out, and a new brand appears,
+// with no edit here. PRICE_TABLE_LABELS only names the rows and sets their
+// order; a brand without a label gets "{product} {brand}" at the end.
 
-/** [row label, catalog product, catalog brand or null, storefront products.slug or null]. */
-export type PriceTableRow = readonly [label: string, product: ProductType, brand: string | null, slug: string | null];
+/** [row label, catalog product, catalog brand or null for a brandless product]. */
+export type PriceTableRow = readonly [label: string, product: ProductType, brand: string | null];
 
-/** Every candidate row, in display order — switched-off ones are filtered out below. */
-export const PRICE_TABLE_ROWS: readonly PriceTableRow[] = [
-  ["მაისური GILDAN", "T-Shirt", "GILDAN", "tshirt-gildan"],
-  ["საბავშვო მაისური GILDAN KIDS", "T-Shirt", "GILDAN KIDS", "tshirt-gildan-kids"],
-  ["მაისური TH", "T-Shirt", "TH", "tshirt-th"],
-  ["პოლო მაისური", "T-Shirt", "Polo", "tshirt-polo"],
-  ["მაისური Sol's", "T-Shirt", "Sol's", "tshirt-sols"],
-  ["მაისური Khundadze", "T-Shirt", "Khundadze", "tshirt-khundadze"],
-  ["პრემიუმ მაისური GILDAN HUMMER", "T-Shirt", "GILDAN HUMMER", "tshirt-gildan-hummer"],
-  ["oversize მაისური", "T-Shirt", "Oversize", "tshirt-oversize"],
-  ["მოხარშული ქსოვილის მაისური", "T-Shirt", "JEL T-Shirt", "tshirt-jel"],
-  ["მაისური GIORDANO", "T-Shirt", "GIORDANO", "tshirt-giordano"],
-  ["მაისური NIKE", "T-Shirt", "NIKE", "tshirt-nike"],
-  ["ჰუდი GILDAN", "Hoodie", "GILDAN Hoodie", "hoodie-gildan"],
-  ["საბავშვო ჰუდი GILDAN KIDS", "Hoodie", "GILDAN KIDS Hoodie", "hoodie-gildan-kids"],
-  ["ჰუდი JEL", "Hoodie", "JEL Standard Hoodie", "hoodie-jel-standard"],
-  ["მოხარშული ქსოვილის ჰუდი", "Hoodie", "Premium Washed Hoodie", "hoodie-premium-washed"],
-  ["ელვიანი ჰუდი JEL", "Hoodie", "JEL Standard Zipper", "hoodie-jel-standard-zipper"],
-  ["ელვიანი მოხარშული ქსოვილის ჰუდი", "Hoodie", "JEL Zipper", "hoodie-jel-zipper"],
-  ["ბომბერი GILDAN", "Hoodie", "GILDAN Bomber", "hoodie-gildan-bomber"],
-  ["ნაჭრის ჩანთა", "Tote Bag", null, "tote-bag"],
-  ["კეპი", "Cap", null, "cap"],
-  ["წინსაფარი", "Apron", null, "apron"],
-  ["ჭიქა", "Mug", null, "mug"],
-  ["ტელეფონის ქეისი", "Phone Case", null, null],
-];
+/** Georgian row names, keyed by brand (or by product when it has no brands), in display order. */
+const PRICE_TABLE_LABELS: Readonly<Record<string, string>> = {
+  "GILDAN": "მაისური GILDAN",
+  "GILDAN KIDS": "საბავშვო მაისური GILDAN KIDS",
+  "TH": "მაისური TH",
+  "Polo": "პოლო მაისური",
+  "Sol's": "მაისური Sol's",
+  "Khundadze": "მაისური Khundadze",
+  "GILDAN HUMMER": "პრემიუმ მაისური GILDAN HUMMER",
+  "Oversize": "oversize მაისური",
+  "JEL T-Shirt": "მოხარშული ქსოვილის მაისური",
+  "GIORDANO": "მაისური GIORDANO",
+  "NIKE": "მაისური NIKE",
+  "GILDAN Hoodie": "ჰუდი GILDAN",
+  "GILDAN KIDS Hoodie": "საბავშვო ჰუდი GILDAN KIDS",
+  "JEL Standard Hoodie": "ჰუდი JEL",
+  "Premium Washed Hoodie": "მოხარშული ქსოვილის ჰუდი",
+  "JEL Standard Zipper": "ელვიანი ჰუდი JEL",
+  "JEL Zipper": "ელვიანი მოხარშული ქსოვილის ჰუდი",
+  "GILDAN Bomber": "ბომბერი GILDAN",
+  "Tote Bag": "ნაჭრის ჩანთა",
+  "Cap": "კეპი",
+  "Apron": "წინსაფარი",
+  "Mug": "ჭიქა",
+  "Phone Case": "ტელეფონის ქეისი",
+  "Sport Set": "სპორტული კომპლექტი",
+};
 
-/** Storefront `products` rows switched off (is_active = false), owner's list of 30.11.2026. */
-export const INACTIVE_PRODUCT_SLUGS: ReadonlySet<string> = new Set([
-  "tshirt-nike",
-  "tshirt-polo",
-  "tshirt-gildan-kids",
-  "hoodie-jel-zipper",
-  "hoodie-jel-standard-zipper",
-  "hoodie-gildan-kids",
-  "mug",
-  "sport-set",
-]);
+/** Georgian product names: the fallback label and the front-only sentence. */
+const PRODUCT_KA: Readonly<Record<ProductType, { name: string; on: string }>> = {
+  "T-Shirt": { name: "მაისური", on: "მაისურზე" },
+  "Hoodie": { name: "ჰუდი", on: "ჰუდზე" },
+  "Tote Bag": { name: "ნაჭრის ჩანთა", on: "ნაჭრის ჩანთაზე" },
+  "Cap": { name: "კეპი", on: "კეპზე" },
+  "Apron": { name: "წინსაფარი", on: "წინსაფარზე" },
+  "Phone Case": { name: "ტელეფონის ქეისი", on: "ქეისზე" },
+  "Mug": { name: "ჭიქა", on: "ჭიქაზე" },
+  "Sport": { name: "სპორტული კომპლექტი", on: "სპორტულ კომპლექტზე" },
+};
 
-/** Can a customer order this row now? (rules 1 and 2 above) */
-export function isOrderableRow([, product, brand, slug]: PriceTableRow): boolean {
-  if (HIDDEN_PRODUCTS.has(product) || TEMP_UNAVAILABLE_PRODUCTS.has(product)) return false;
-  if (brand !== null && !(SUB_PRODUCTS[product] ?? []).includes(brand)) return false;
-  return slug === null || !INACTIVE_PRODUCT_SLUGS.has(slug);
-}
+/** Products the constructor's picker offers right now (ProductConfigPanel's own filter). */
+export const ORDERABLE_PRODUCTS: readonly ProductType[] = PRODUCTS.map((p) => p.type).filter(
+  (t) => !HIDDEN_PRODUCTS.has(t) && !TEMP_UNAVAILABLE_PRODUCTS.has(t),
+);
 
-/** fromPrice for an orderable row, or null (not orderable, or no price). */
-function rowPrice(row: PriceTableRow): number | null {
-  if (!isOrderableRow(row)) return null;
-  const [, product, brand] = row;
+/** Every orderable product + brand as a table row: labelled ones in label order, then any new brand. */
+export const PRICE_TABLE_ROWS: readonly PriceTableRow[] = (() => {
+  const candidates: [ProductType, string | null][] = ORDERABLE_PRODUCTS.flatMap((product) => {
+    const brands = SUB_PRODUCTS[product] ?? [];
+    return brands.length > 0 ? brands.map((b): [ProductType, string | null] => [product, b]) : [[product, null]];
+  });
+  const order = Object.keys(PRICE_TABLE_LABELS);
+  const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
+  return candidates
+    .map(([product, brand]): PriceTableRow => {
+      const key = brand ?? product;
+      return [PRICE_TABLE_LABELS[key] ?? `${PRODUCT_KA[product].name} ${key}`, product, brand];
+    })
+    .sort((a, b) => rank(a[2] ?? a[1]) - rank(b[2] ?? b[1]));
+})();
+
+/** fromPrice for a row, or null when it cannot be computed (the row is then left out). */
+function rowPrice([, product, brand]: PriceTableRow): number | null {
   try {
     const p = fromPrice(product, brand);
     return Number.isFinite(p) && p > 0 ? p : null;
@@ -195,7 +211,7 @@ function rowPrice(row: PriceTableRow): number | null {
   }
 }
 
-/** "{label}" / "{price} ₾" rows; rows that cannot be ordered or priced are left out. */
+/** "{label}" / "{price} ₾" rows; an unpriceable row is left out, never a placeholder. */
 export const PRICE_TABLE: ServiceTable = {
   head: ["მოდელი", "ფასი ბეჭდვით"],
   rows: PRICE_TABLE_ROWS.flatMap((row) => {
@@ -203,6 +219,12 @@ export const PRICE_TABLE: ServiceTable = {
     return p === null ? [] : [[row[0], lari(p)]];
   }),
 };
+
+/** "კეპზე, წინსაფარზე და ქეისზე" — the orderable products with one printable side. */
+const FRONT_ONLY_ON_KA: string = (() => {
+  const names = ORDERABLE_PRODUCTS.filter((t) => FRONT_ONLY_PRODUCTS.has(t)).map((t) => PRODUCT_KA[t].on);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} და ${names[names.length - 1]}` : (names[0] ?? "");
+})();
 
 /**
  * The back-print surcharges (small lettering / big print) — ONE pair when every
@@ -264,7 +286,7 @@ const BACK_PRINT_FAQ: FaqItem[] = BACK_PRINT_EXTRAS
           TSHIRT_BOTH_SIDES
             ? ` მაგალითად, მაისური GILDAN ორივე მხარეს ბეჭდვით ${lari(TSHIRT_BOTH_SIDES.small)} ან ${lari(TSHIRT_BOTH_SIDES.big)} ღირს.`
             : ""
-        } კეპზე, წინსაფარზე და ქეისზე ერთი მხარე იბეჭდება.`,
+        }${FRONT_ONLY_ON_KA ? ` ${FRONT_ONLY_ON_KA} ერთი მხარე იბეჭდება.` : ""}`,
       },
     ]
   : [];
