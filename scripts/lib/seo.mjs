@@ -478,6 +478,22 @@ export function corporateWorkHtml(w, images, { esc, link, style }) {
  * @param servicesHtml  the "ბეჭდვის სერვისები" block (printServicesHtml), last in <main>
  * @param corporateWork corporateWorkHtml(...) on /korporatiuli-sachukrebi, before the FAQ
  */
+/**
+ * A service section's table (lib/serviceCopy.ts ServiceTable — e.g. the price
+ * table on /maisurebze-bechdva): a real <table> with a header row, every cell
+ * as plain text, the same cells the live page renders.
+ */
+export function serviceTableHtml(table, { esc, style }) {
+  const th = style.th ?? "";
+  const td = style.td ?? "";
+  return [
+    `<table style="${style.table ?? ""}">`,
+    `<thead><tr>${table.head.map((h) => `<th scope="col" style="${th}">${esc(h)}</th>`).join("")}</tr></thead>`,
+    `<tbody>${table.rows.map((row) => `<tr>${row.map((c) => `<td style="${td}">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>`,
+    `</table>`,
+  ].join("");
+}
+
 export function servicePageHtml(page, { esc, link, style }, servicesHtml = "", corporateWork = "", navHtml = null) {
   const links = (list) => `<p style="${style.p}">${list.map((l) => link(l.href, l.label)).join(" · ")}</p>`;
   return [
@@ -492,6 +508,7 @@ export function servicePageHtml(page, { esc, link, style }, servicesHtml = "", c
         `<section>`,
         `<h2 style="${style.h2}">${esc(s.h2)}</h2>`,
         s.body !== undefined ? `<p style="${style.p}">${esc(s.body)}</p>` : "",
+        s.table?.rows?.length ? serviceTableHtml(s.table, { esc, style }) : "",
         s.bullets?.length
           ? `<ul style="${style.ul}">${s.bullets
               .map((b) => `<li style="${style.li}"><strong>${esc(b.term)}</strong> — ${esc(b.text)}</li>`)

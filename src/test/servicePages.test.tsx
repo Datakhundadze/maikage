@@ -15,6 +15,9 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 import {
+  BACK_PRINT_EXTRAS,
+  PRICE_TABLE,
+  PRICE_TABLE_ROWS,
   PRINTING_PAGE,
   SERVICE_CONTACT,
   SERVICE_PAGE_LIST,
@@ -40,6 +43,7 @@ import { buildDesignMetaDescription } from "@/lib/designMetaDescription";
 import { LANDING_SEO_OVERRIDES_KA, landingSeo } from "@/lib/landingSeo";
 import { FAQ_DELIVERY_PRICES, FAQ_PAGE } from "@/lib/faqContent";
 import { fromPrice } from "@/lib/landingPrice";
+import { PRICES, calculatePrice, getBackPrintExtras } from "@/lib/pricing";
 import { EN_PATH_FOR_KA } from "@/lib/enPages";
 import { LEAD_TIME_KA } from "@/lib/leadTime";
 import { productTypeKa } from "@/lib/i18n";
@@ -83,6 +87,7 @@ function pageTexts(p: ServicePageCopy): string[] {
       s.h2,
       s.body ?? "",
       s.note ?? "",
+      ...(s.table ? [...s.table.head, ...s.table.rows.flat()] : []),
       ...(s.bullets ?? []).flatMap((b) => [b.term, b.text]),
       ...(s.steps ?? []),
       ...(s.links ?? []).map((l) => l.label),
@@ -104,6 +109,8 @@ const LATIN_ALLOWED = new Set([
   "DTF", "FLEX", "AI", "A3", "A4", "D" /* 3D */, "PNG", "maika", "Maika", "ge", "Nike", "oversize", "WhatsApp", "Facebook",
   // phone-case models (owner's list for /korporatiuli-sachukrebi)
   "iPhone", "Xiaomi", "Samsung",
+  // catalog brand names (SUB_PRODUCTS) in the /maisurebze-bechdva price table
+  "GILDAN", "KIDS", "HUMMER", "TH", "Sol", "s" /* Sol's */, "Khundadze", "GIORDANO", "NIKE", "JEL",
 ]);
 const FORBIDDEN_BRANDS = /adidas|under\s*armou?r|chanel|armani/i;
 
@@ -181,17 +188,19 @@ describe("service pages — data", () => {
     expect(PRINTING_PAGE.seo.title).toContain(LEAD_TIME_KA.split(" ")[0]);
   });
 
-  it("FAQ sizes: 5–7 on printing, 5–6 on team kits", () => {
+  it("FAQ sizes: 5–8 on printing (two price questions), 5–6 on team kits", () => {
     expect(PRINTING_PAGE.faq.length).toBeGreaterThanOrEqual(5);
-    expect(PRINTING_PAGE.faq.length).toBeLessThanOrEqual(7);
+    expect(PRINTING_PAGE.faq.length).toBeLessThanOrEqual(8);
     expect(SPORT_KITS_PAGE.faq.length).toBeGreaterThanOrEqual(5);
     expect(SPORT_KITS_PAGE.faq.length).toBeLessThanOrEqual(6);
   });
 
-  it("printing copy is 500–700 words", () => {
+  it("printing copy is 500–700 words, plus up to 120 for the price table's cells", () => {
     const words = pageTexts(PRINTING_PAGE).slice(4).join(" ").split(/\s+/).filter(Boolean).length;
-    expect(words).toBeGreaterThanOrEqual(500);
-    expect(words).toBeLessThanOrEqual(700);
+    const tableWords = PRICE_TABLE.rows.flat().concat(PRICE_TABLE.head).join(" ").split(/\s+/).filter(Boolean).length;
+    expect(tableWords).toBeLessThanOrEqual(120);
+    expect(words - tableWords).toBeGreaterThanOrEqual(500);
+    expect(words - tableWords).toBeLessThanOrEqual(700);
   });
 
   it("every internal link is a route the app serves", () => {
@@ -222,25 +231,42 @@ describe("service pages — prices come from pricing.ts only", () => {
     }
   });
 
-  it("the printing price list is fromPrice per product (the landing hero's number)", () => {
-    const prices = PRINTING_PAGE.sections.find((s) => s.h2 === "ფასები")!.bullets!;
-    const expected: [string, Parameters<typeof fromPrice>[0], boolean][] = [
-      ["მაისური ბეჭდვით", "T-Shirt", true],
-      ["ჰუდი ბეჭდვით", "Hoodie", true],
-      ["ნაჭრის ჩანთა", "Tote Bag", false],
-      ["კეპი", "Cap", false],
-      ["წინსაფარი", "Apron", false],
-      ["ჭიქა", "Mug", false],
-      ["ტელეფონის ქეისი", "Phone Case", false],
-    ];
-    expect(prices).toEqual(
-      expected.map(([term, product, from]) => ({ term, text: `${fromPrice(product, null)} ₾${from ? "-დან" : ""}` })),
+  it("the printing price table is fromPrice per catalog product + brand (the configurator's number)", () => {
+    const section = PRINTING_PAGE.sections.find((s) => s.h2 === "ფასები")!;
+    expect(section.table).toBe(PRICE_TABLE);
+    expect(PRICE_TABLE.head).toEqual(["მოდელი", "ფასი ბეჭდვით"]);
+    // Every row priced — none dropped while the catalog has every brand.
+    expect(PRICE_TABLE.rows).toEqual(
+      PRICE_TABLE_ROWS.map(([label, product, brand]) => [label, `${fromPrice(product, brand)} ₾`]),
     );
+    // fromPrice = the front-only tier calculatePrice charges.
+    for (const [, product, brand] of PRICE_TABLE_ROWS) {
+      expect(fromPrice(product, brand)).toBe(PRICES[brand ?? product].frontOnly);
+    }
+    // The main garments are all there.
+    for (const label of ["მაისური GILDAN", "პოლო მაისური", "ჰუდი GILDAN", "ბომბერი GILDAN", "ელვიანი ჰუდი JEL"]) {
+      expect(PRICE_TABLE.rows.map((r) => r[0])).toContain(label);
+    }
+    // Back-print surcharges: the size picker's numbers, one pair for every row with a back.
+    expect(BACK_PRINT_EXTRAS).toEqual(getBackPrintExtras("T-Shirt", "GILDAN"));
+    for (const [, product, brand] of PRICE_TABLE_ROWS) {
+      const e = getBackPrintExtras(product, brand ?? product);
+      if (e) expect(e).toEqual(BACK_PRINT_EXTRAS);
+    }
+    expect(section.bullets).toEqual([
+      { term: "ზურგზე პატარა წარწერა ან ლოგო", text: `+${BACK_PRINT_EXTRAS!.small} ₾ ერთ ცალზე` },
+      { term: "ზურგზე დიდი პრინტი", text: `+${BACK_PRINT_EXTRAS!.big} ₾ ერთ ცალზე` },
+    ]);
   });
 
   it("every ₾ amount on the printing page is a pricing.ts or courier number", () => {
     const allowed = new Set<number>([
-      ...(["T-Shirt", "Hoodie", "Tote Bag", "Cap", "Apron", "Mug", "Phone Case"] as const).map((p) => fromPrice(p, null)),
+      ...PRICE_TABLE_ROWS.map(([, product, brand]) => fromPrice(product, brand)),
+      ...(["T-Shirt", "Hoodie"] as const).map((p) => fromPrice(p, null)),
+      BACK_PRINT_EXTRAS!.small,
+      BACK_PRINT_EXTRAS!.big,
+      calculatePrice("T-Shirt", "GILDAN", true, true, false, "small").total,
+      calculatePrice("T-Shirt", "GILDAN", true, true, false, "big").total,
       FAQ_DELIVERY_PRICES.courier_tbilisi,
       FAQ_DELIVERY_PRICES.courier_outside,
     ]);
@@ -252,6 +278,16 @@ describe("service pages — prices come from pricing.ts only", () => {
     expect(text).toContain(`თბილისში — ${FAQ_DELIVERY_PRICES.courier_tbilisi} ₾`);
     expect(text).not.toContain("undefined");
     expect(text).not.toContain("NaN");
+    // The two price questions agree with the table.
+    const priceQ = PRINTING_PAGE.faq.find((f) => f.q === "რა ღირს მაისურზე ბეჭდვა?")!;
+    expect(priceQ.a).toContain(`+${BACK_PRINT_EXTRAS!.small} ₾`);
+    expect(priceQ.a).toContain(`+${BACK_PRINT_EXTRAS!.big} ₾`);
+    const twoSided = PRINTING_PAGE.faq.find((f) => f.q === "რა ღირს ორმხრივი ბეჭდვა?")!;
+    expect(twoSided.a).toContain(`${calculatePrice("T-Shirt", "GILDAN", true, true, false, "small").total} ₾`);
+    expect(twoSided.a).toContain(`${calculatePrice("T-Shirt", "GILDAN", true, true, false, "big").total} ₾`);
+    // SEO: the page states it carries prices.
+    expect(PRINTING_PAGE.seo.title).toContain("ფასები");
+    expect(PRINTING_PAGE.seo.description).toContain("ფასები");
   });
 
   it("team kits carry no price at all — the owner's sentence instead", () => {
@@ -318,6 +354,8 @@ describe("service pages — static HTML and JSON-LD", () => {
         expect(html).toContain(`<h2 style="">${esc(s.h2)}</h2>`);
         if (s.body) expect(text).toContain(s.body);
         for (const b of s.bullets ?? []) expect(html).toContain(`<strong>${esc(b.term)}</strong> — ${esc(b.text)}`);
+        for (const row of s.table?.rows ?? []) expect(html).toContain(`<tr>${row.map((c) => `<td style="">${esc(c)}</td>`).join("")}</tr>`);
+        for (const h of s.table?.head ?? []) expect(html).toContain(`<th scope="col" style="">${esc(h)}</th>`);
         for (const step of s.steps ?? []) expect(text).toContain(step);
         for (const l of s.links ?? []) expect(html).toContain(link(l.href, l.label));
       }
@@ -388,6 +426,11 @@ describe("ServicePage (live)", () => {
       );
       expect(screen.getByRole("heading", { level: 1, name: p.h1 })).toBeInTheDocument();
       for (const s of p.sections) expect(screen.getByRole("heading", { level: 2, name: s.h2 })).toBeInTheDocument();
+      for (const s of p.sections) {
+        if (!s.table) continue;
+        for (const h of s.table.head) expect(screen.getByRole("columnheader", { name: h })).toBeInTheDocument();
+        expect(screen.getAllByRole("row")).toHaveLength(p.sections.reduce((n, x) => n + (x.table ? x.table.rows.length + 1 : 0), 0));
+      }
       for (const f of p.faq) {
         expect(screen.getByRole("heading", { level: 3, name: f.q })).toBeInTheDocument();
         expect(screen.getByText(f.a)).toBeInTheDocument();
@@ -549,6 +592,7 @@ function bodyText(p: ServicePageCopy): string {
       s.h2,
       s.body ?? "",
       s.note ?? "",
+      ...(s.table ? [...s.table.head, ...s.table.rows.flat()] : []),
       ...(s.bullets ?? []).flatMap((b) => [b.term, b.text]),
       ...(s.steps ?? []),
     ]),
@@ -635,6 +679,49 @@ describe("phase 2 service pages", () => {
     expect(hrefs("chiqaze-bechdva").has("/mug")).toBe(true);
     expect(hrefs("korporatiuli-sachukrebi").has("/corporate")).toBe(true);
     for (const h of ["/designs", "/design/kartuli"]) expect(hrefs("maisurebi-kartuli-tsartserebit").has(h), h).toBe(true);
+  });
+});
+
+describe("SEO pass 30.11 — prices, DTF, branding", () => {
+  const dtf = SERVICE_PAGES["dtf-bechdva"];
+  const gifts = SERVICE_PAGES["korporatiuli-sachukrebi"];
+
+  it("owner's wording on the three pages: no „ტანსაცმელზე“, no „ნარეცხი“, no sublimation", () => {
+    for (const p of [PRINTING_PAGE, dtf, gifts]) {
+      const text = pageTexts(p).join("\n");
+      expect(text, p.path).not.toContain("ტანსაცმელზე");
+      expect(text, p.path).not.toMatch(/ნარეცხ|სუბლიმ/);
+    }
+    expect(MORE_SERVICE_LINKS.find((l) => l.href === "/dtf-bechdva")!.description).not.toContain("ტანსაცმელზე");
+  });
+
+  it("/dtf-bechdva: Tbilisi in title and H1, fabrics, care, A3, the four-method comparison", () => {
+    expect(dtf.seo.title.startsWith("DTF ბეჭდვა თბილისში")).toBe(true);
+    expect(dtf.h1).toBe("DTF ბეჭდვა თბილისში");
+    const text = pageTexts(dtf).join("\n");
+    for (const w of ["ბამბას", "პოლიესტერს", "30 გრადუსზე", "შიგნით გადმოაბრუნე", "A3", "ერთი ცალიდან"]) expect(text).toContain(w);
+    const cmp = dtf.sections.find((s) => s.table)!;
+    expect(cmp.table!.rows.map((r) => r[0])).toEqual(["DTF", "თერმული ბეჭდვა (FLEX)", "შოლკოგრაფია", "ქარგვა"]);
+    expect(cmp.table!.rows.find((r) => r[0] === "შოლკოგრაფია")![1]).toBe("დიდი ტირაჟი");
+    expect(cmp.table!.rows.find((r) => r[0] === "ქარგვა")![1]).toBe("დიდი რაოდენობა");
+  });
+
+  it("internal links: printing ⇄ DTF ⇄ /corporate", () => {
+    const hrefs = (p: ServicePageCopy) => new Set(allLinks(p).map((l) => l.href));
+    expect(hrefs(PRINTING_PAGE).has("/dtf-bechdva")).toBe(true);
+    expect(hrefs(PRINTING_PAGE).has("/corporate")).toBe(true);
+    expect(hrefs(dtf).has("/maisurebze-bechdva")).toBe(true);
+    expect(hrefs(dtf).has("/corporate")).toBe(true);
+    const corp = new Set(CORPORATE_COPY.sections.flatMap((s) => (s.link ? [s.link.href] : [])));
+    expect(corp.has("/maisurebze-bechdva")).toBe(true);
+    expect(corp.has("/dtf-bechdva")).toBe(true);
+    expect(printServiceLinksFor("/corporate").map((l) => l.href).slice(0, 3)).toContain("/dtf-bechdva");
+  });
+
+  it("branding: „ბრენდირება“ in the gifts title and an H2; hoodie / t-shirt gift section", () => {
+    expect(gifts.seo.title).toContain("ბრენდირება");
+    expect(gifts.sections.some((s) => s.h2.includes("ბრენდირება"))).toBe(true);
+    expect(gifts.sections.some((s) => s.h2.startsWith("ჰუდი და მაისური"))).toBe(true);
   });
 });
 

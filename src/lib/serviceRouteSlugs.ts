@@ -122,7 +122,7 @@ export const MORE_SERVICE_LINKS: readonly ServiceNavLink[] = [
   {
     href: "/dtf-bechdva",
     label: "DTF ბეჭდვა",
-    description: `ნებისმიერი ფერი და ფოტო ტანსაცმელზე, ერთი ცალიდანაც — მზადდება ${LEAD_TIME_KA}ში.`,
+    description: `ფოტო და ფერადი ლოგო მაისურზე, ჰუდზე ან ჩანთაზე, ერთი ცალიდანაც — მზადდება ${LEAD_TIME_KA}ში.`,
   },
   {
     href: "/shelkografia",
@@ -226,7 +226,7 @@ const PRINT_SERVICES_BY_PATH: Readonly<Record<string, readonly string[]>> = {
   "/chiqaze-bechdva": ["/maisurze-potos-dabechdva", "/korporatiuli-sachukrebi", "/telefonis-qeisebi", "/natsris-chantebi", "/maisurebze-bechdva", "/maisurebi-kartuli-tsartserebit", "/dtf-bechdva", "/corporate"],
   "/korporatiuli-sachukrebi": ["/corporate", "/restornis-da-kafes-forma", "/ghonisdziebis-maisurebi", "/zhiletebi-da-satsvimrebi", "/natsris-chantebi", "/telefonis-qeisebi", "/logos-kargva", "/chiqaze-bechdva"],
   "/maisurebi-kartuli-tsartserebit": ["/maisurebze-bechdva", "/ai-dizaini", "/dtf-bechdva", "/hoodie", "/chiqaze-bechdva", "/korporatiuli-sachukrebi", "/sportuli-formebi"],
-  "/corporate": ["/korporatiuli-sachukrebi", "/logos-kargva", "/restornis-da-kafes-forma", "/ghonisdziebis-maisurebi", "/zhiletebi-da-satsvimrebi", "/natsris-chantebi", "/shelkografia", "/dtf-bechdva"],
+  "/corporate": ["/korporatiuli-sachukrebi", "/logos-kargva", "/dtf-bechdva", "/shelkografia", "/restornis-da-kafes-forma", "/ghonisdziebis-maisurebi", "/zhiletebi-da-satsvimrebi", "/natsris-chantebi"],
   "/telefonis-qeisebi": ["/maisurze-potos-dabechdva", "/ai-dizaini", "/chiqaze-bechdva", "/natsris-chantebi", "/korporatiuli-sachukrebi", "/maisurebze-bechdva", "/maisurebi-kartuli-tsartserebit", "/dtf-bechdva"],
   "/natsris-chantebi": ["/korporatiuli-sachukrebi", "/ghonisdziebis-maisurebi", "/dtf-bechdva", "/shelkografia", "/corporate", "/telefonis-qeisebi", "/chiqaze-bechdva", "/maisurebze-bechdva"],
   "/zhiletebi-da-satsvimrebi": ["/corporate", "/korporatiuli-sachukrebi", "/ghonisdziebis-maisurebi", "/restornis-da-kafes-forma", "/logos-kargva", "/shelkografia", "/dtf-bechdva", "/sportuli-formebi"],

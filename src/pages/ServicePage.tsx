@@ -118,6 +118,32 @@ function ServicePageView({ page }: { page: ServicePageCopy }) {
             <section key={s.h2} className="space-y-3">
               <h2 className="text-xl font-bold leading-snug text-gray-900 dark:text-white">{s.h2}</h2>
               {s.body !== undefined && <p>{s.body}</p>}
+              {s.table && s.table.rows.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-gray-300 dark:border-white/20">
+                        {s.table.head.map((h) => (
+                          <th key={h} scope="col" className="py-2 pr-4 font-semibold text-gray-900 dark:text-white">
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {s.table.rows.map((row) => (
+                        <tr key={row.join("|")} className="border-b border-gray-200 dark:border-white/10">
+                          {row.map((cell, i) => (
+                            <td key={i} className={`py-2 pr-4 ${i === 0 ? "text-gray-900 dark:text-white" : ""}`}>
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               {s.bullets && s.bullets.length > 0 && (
                 <ul className="list-disc space-y-1 pl-5">
                   {s.bullets.map((b) => (
