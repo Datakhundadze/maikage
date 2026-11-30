@@ -16,6 +16,7 @@ import { SERVICE_PAGE_SLUGS } from "@/lib/serviceRouteSlugs";
 import { EN_ROUTE_PATHS } from "@/lib/enRoutePaths";
 import { ChunkErrorBoundary, lazyWithRetry } from "@/lib/lazyWithRetry";
 import ReviewRedirectPage from "./pages/ReviewRedirectPage";
+import UnsubscribePage from "./pages/UnsubscribePage";
 
 // Each route component is a separate JS chunk after Vite build. Customers
 // visiting the landing page no longer download the admin / catalog /
@@ -153,6 +154,7 @@ function AppRoutes() {
       {/* look prototype of designing on a rack photo — noindex, linked from nowhere */}
       <Route path="/showroom/lab" element={<ShowroomLabPage />} />
       <Route path="/review" element={<ReviewRedirectPage />} />
+      <Route path="/unsubscribe" element={<UnsubscribePage />} />
       {/* Service landing pages (/maisurebze-bechdva, /sportuli-formebi) —
           text pages for search; copy in lib/serviceCopy.ts, prerendered. */}
       {SERVICE_PAGE_SLUGS.map((slug) => (
