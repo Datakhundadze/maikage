@@ -170,3 +170,20 @@ describe("DM fixes (owner 2026-11-27)", () => {
     expect(stripSketchSystemText(`Sure!\n${SKETCH_NOTICE_EN}\n${SKETCH_CAVEAT_EN}`)).toBe("Sure!");
   });
 });
+
+import { cleanBotReply, DM_ORDER_STATUS_LINE } from "../../supabase/functions/meta-webhook/botReply";
+
+describe("DM fixes (owner GO 2026-11-30)", () => {
+  it("swaps the site's sign-in order line for the operator line", () => {
+    const out = cleanBotReply("შესვლის შემდეგ გაჩვენებ შენი შეკვეთის სტატუსს.");
+    expect(out).toBe(DM_ORDER_STATUS_LINE);
+    const out2 = cleanBotReply("გასაგებია.\nშესვლის შემდეგ გაჩვენებ შენი შეკვეთის სტატუსს.");
+    expect(out2).toBe(`გასაგებია.\n${DM_ORDER_STATUS_LINE}`);
+    expect(cleanBotReply("GILDAN — 35₾")).toBe("GILDAN — 35₾");
+  });
+  it("carries the dates and existing-order rules in DM mode", () => {
+    const b = socialPromptBlock("instagram", "off_hours", { infoOnly: true });
+    expect(b).toContain("- DATES (owner 2026-11-30)");
+    expect(b).toContain("- EXISTING ORDER (owner 2026-11-30)");
+  });
+});

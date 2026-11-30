@@ -548,6 +548,11 @@ const FENCE_RE = /```maika-([a-z0-9_-]+)[^\n]*\n?[\s\S]*?(```|$)/gi;
 /** Raw model control tokens that must never reach a customer (add-only, 2026-11-16). */
 export const MODEL_TOKEN_RE = /<\/?(?:bos|eos|pad|unk|start_of_turn|end_of_turn|start_of_image|end_of_image)>|<\|[a-z_]{1,30}\|>/gi;
 
+/** SITE-ONLY LINE (add-only, owner GO 2026-11-30): the site chat's sign-in line
+ * for order status reached an Instagram DM — there is no sign-in in a DM. */
+export const SITE_ORDER_LINE_RE = /შესვლის შემდეგ გაჩვენებ|sign in and i'?ll show you your order/i;
+export const DM_ORDER_STATUS_LINE = "შეკვეთის სტატუსს ოპერატორი გადაამოწმებს სამუშაო საათებში და აქვე მოგწერთ 🙏";
+
 /** A reply line the bot must never send (owner 2026-11-20). */
 export const UNSAFE_LINE_RE = /\[(?:phone|email|iban)[^\]]*\]|მარაგშია/i;
 
@@ -584,6 +589,11 @@ export function cleanBotReply(
   // must never be copied into a reply, and stock is never „confirmed". The real
   // IBANs (fixed by gemini-proxy bankAccounts.ts) pass.
   text = text.split("\n").filter((l) => !UNSAFE_LINE_RE.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  // SITE-ONLY LINE (add-only, 2026-11-30): swap the site's sign-in line for the operator line.
+  if (SITE_ORDER_LINE_RE.test(text)) {
+    text = text.split("\n").filter((l) => !SITE_ORDER_LINE_RE.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    text = text ? `${text}\n${DM_ORDER_STATUS_LINE}` : DM_ORDER_STATUS_LINE;
+  }
 
   // A sketch image is on its way (sketchFlow.ts): say so instead of the link.
   const link = hadDesign && opts?.designNotice
