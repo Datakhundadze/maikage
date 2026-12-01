@@ -1477,6 +1477,7 @@ export type Database = {
       }
       social_contacts: {
         Row: {
+          bot_label_error: string | null
           bot_labeled_at: string | null
           channel: string
           conversation_key: string
@@ -1486,6 +1487,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bot_label_error?: string | null
           bot_labeled_at?: string | null
           channel: string
           conversation_key: string
@@ -1494,6 +1496,7 @@ export type Database = {
           username?: string | null
         }
         Update: {
+          bot_label_error?: string | null
           bot_labeled_at?: string | null
           channel?: string
           conversation_key?: string
