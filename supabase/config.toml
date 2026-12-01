@@ -65,3 +65,9 @@ verify_jwt = false
 # service-role Bearer (role claim checked in the function).
 [functions.notify-new-orders]
 verify_jwt = true
+
+# E-mail bot (2026-12-01): called by the owner's Apps Script with a Google
+# OpenID token (no Supabase JWT); the function verifies it against Google's
+# keys and allows only maika@maika.ge. Returns draft text; never sends mail.
+[functions.email-bot]
+verify_jwt = false

@@ -12,6 +12,7 @@ import { extractPrintColor, extractPrintPrompt, resolveTrustedSocialExtract } fr
 import { redactOrderBlockForLog, socialOrdersOn } from "./socialChannel.ts";
 import { buildGptGeneratePrompt, joinPromptText } from "./gptGeneratePrompt.ts";
 import { RECEIPT_MODEL, isReceiptImage, parseReceiptResponse, receiptRequestBody, resolveTrustedSocialReceipt } from "./receiptRead.ts";
+import { EMAIL_DRAFT_MODEL, EMAIL_DRAFT_RULES, EMAIL_SIGNATURE, emailMessagesFrom, emailTranscript, parseEmailDraft, resolveTrustedEmailCall } from "./emailDraft.ts";
 import {
   CALLBACK_DAY_LIMIT,
   CALLBACK_LOG_MARKER,
@@ -3377,6 +3378,69 @@ Output: one photorealistic composite photo.`;
         logDraft(false, "bad_json");
         console.error("[gemini-proxy] social-reply-draft response parse failed:", e);
         return draftJson(500, { error: "Draft failed", code: "DRAFT_FAILED" });
+      }
+    } else if (action === "email-reply-draft") {
+      // ── ADD-ONLY (2026-12-01): e-mail bot draft (emailDraft.ts) ────────
+      // Self-contained like social-reply-draft / read-receipt: its own text
+      // gateway call, RETURNS before the shared loop; in neither BILLABLE_ACTIONS
+      // nor TEXT_ACTIONS. TRUSTED CALL ONLY (email-bot edge function, service-role
+      // bearer). Nothing is sent anywhere: the JSON goes back to email-bot, which
+      // returns it to the owner's Apps Script, which saves a Gmail DRAFT.
+      const edJson = (status: number, body: Record<string, unknown>): Response =>
+        new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      if (!resolveTrustedEmailCall(req.headers.get("Authorization"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"))) {
+        return edJson(403, { error: "Forbidden", code: "FORBIDDEN" });
+      }
+      const edMessages = emailMessagesFrom(params?.messages);
+      if (!edMessages) return edJson(400, { error: "Bad request", code: "BAD_REQUEST" });
+      const edImages: string[] = Array.isArray(params?.images)
+        ? params.images.filter((u: unknown): u is string =>
+            typeof u === "string" && /^data:image\/(png|jpe?g|webp);base64,/.test(u) && u.length <= 6_000_000).slice(0, 3)
+        : [];
+      const edUserContent: Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }> = [{ type: "text", text: emailTranscript(edMessages) }];
+      for (const img of edImages) edUserContent.push({ type: "image_url", image_url: { url: img } });
+      const edKey = Deno.env.get("LOVABLE_API_KEY");
+      if (!edKey) return edJson(500, { error: "Draft failed", code: "DRAFT_FAILED" });
+      const edStarted = Date.now();
+      const edLog = (success: boolean, errorCode: string | null) =>
+        logAiCall({ action, model: EMAIL_DRAFT_MODEL, userId: null, sessionId: null, isGuest: false, success, durationMs: Date.now() - edStarted, errorCode });
+      let edRes: Response;
+      try {
+        edRes = await fetch(GATEWAY_URL, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${edKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: EMAIL_DRAFT_MODEL,
+            messages: [
+              { role: "system", content: `${FAQ_KB}\n\n${EMAIL_DRAFT_RULES}` },
+              { role: "user", content: edUserContent },
+            ],
+          }),
+        });
+      } catch (e) {
+        edLog(false, "exception");
+        console.error("[gemini-proxy] email-reply-draft gateway exception:", e instanceof Error ? e.name : "error");
+        return edJson(500, { error: "Draft failed", code: "DRAFT_FAILED" });
+      }
+      if (!edRes.ok) {
+        edLog(false, `http_${edRes.status}`);
+        return edJson(edRes.status === 429 ? 429 : 500, { error: "Draft failed", code: "DRAFT_FAILED" });
+      }
+      try {
+        const edData = await edRes.json();
+        const edText = edData?.choices?.[0]?.message?.content;
+        const edDraft = typeof edText === "string" ? parseEmailDraft(edText) : null;
+        if (!edDraft) {
+          edLog(false, "bad_json");
+          return edJson(500, { error: "Draft failed", code: "DRAFT_FAILED" });
+        }
+        edDraft.reply = fixBankAccounts(edDraft.reply);
+        edLog(true, null);
+        return edJson(200, { draft: edDraft, signature: EMAIL_SIGNATURE });
+      } catch (e) {
+        edLog(false, "bad_json");
+        console.error("[gemini-proxy] email-reply-draft parse failed:", e instanceof Error ? e.name : "error");
+        return edJson(500, { error: "Draft failed", code: "DRAFT_FAILED" });
       }
     } else if (action === "read-receipt") {
       // ── ADD-ONLY (2026-11-01): DM bank-transfer receipt reader ─────────
