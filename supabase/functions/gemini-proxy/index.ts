@@ -597,7 +597,7 @@ take orders — over WhatsApp, not as a call.)
 KA: შეკვეთა შესაძლებელია ხუთი გზით:
 - საიტიდან: [www.maika.ge](https://www.maika.ge)
 - Facebook: [facebook.com/maika.ge](https://facebook.com/maika.ge)
-- Instagram: [instagram.com/maika.ge_](https://instagram.com/maika.ge_)
+- Instagram: [instagram.com/maika.ge](https://instagram.com/maika.ge)
 - WhatsApp: +995 599 05 08 07
 - ან შემოგვიარეთ შოურუმში: ა. წერეთლის #2, დინამოს არენა, კარი #10
 ინფორმაციისთვის დაგვირეკეთ (შეკვეთა ტელეფონით არ მიიღება): +995 32 2 05 06 20 · 599 05 08 07
@@ -605,7 +605,7 @@ KA: შეკვეთა შესაძლებელია ხუთი გ�
 EN: You can order in five ways:
 - Site: [www.maika.ge](https://www.maika.ge)
 - Facebook: [facebook.com/maika.ge](https://facebook.com/maika.ge)
-- Instagram: [instagram.com/maika.ge_](https://instagram.com/maika.ge_)
+- Instagram: [instagram.com/maika.ge](https://instagram.com/maika.ge)
 - WhatsApp: +995 599 05 08 07
 - Or visit our showroom: A. Tsereteli #2, Dinamo Arena, Gate #10
 For information call (orders are not taken by phone): +995 32 2 05 06 20 · 599 05 08 07
