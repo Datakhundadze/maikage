@@ -79,18 +79,18 @@ export function emailTranscript(msgs: EmailMessageIn[]): string {
 export const EMAIL_PRICE_ANCHORS = `
 CORPORATE PRICE ANCHORS (per unit, branding + VAT included; from our real invoices):
 - სტანდარტული მაისური GILDAN: 35₾ (1–19 ც.), 30₾ (20+ ც.)
-- მძიმე ნაჭრის მაისური (Hummer 210გრ): 50₾ · Sol's მაისური: 50–60₾
+- მძიმე ნაჭრის მაისური GILDAN Hummer 210გრ: 50₾ (NOT 35 — Hummer is never the standard price) · Sol's მაისური: 50–60₾
 - პოლოს მაისური (მოკლე მკლავი): 45–55₾ (1–25 ც.; 55₾ 1–5 ც.), 32₾ (80 ც.)
 - გრძელმკლავიანი პოლო: 50₾ (6–24 ც.), 55–60₾ (1–5 ც.)
 - გრძელმკლავიანი მაისური GILDAN: 45–55₾ · JEL: 60₾
-- ჰუდი GILDAN (oversize): 80–90₾ (1–15 ც.), 75₾ (40 ც.)
+- ჰუდი GILDAN (oversize): 85–90₾ (1–9 ც.); 80₾ 10–20 ც. — both-side branding INCLUDED at this price; 75₾ (40+ ც.)
 - მოხარშული ქსოვილის ჰუდი: 95₾ ცალმხრივი, 105₾ ორმხრივი · მოხარშული ელვიანი ჰუდი: 95–105₾
 - ელვიანი JEL: 85₾ · ბომბერი: 70–80₾
-- ჟილეტი / დათბილული ჟაკეტი (ვკერავთ): 95₾
+- ჟილეტი / დათბილული ჟაკეტი (ვკერავთ): 95₾ — branding on both sides already included, never add a surcharge
 - წინსაფარი: 40–45₾ · ჩანთა: 35–45₾ · კეპი: 25₾ · ჭიქა: 25₾
 - მხოლოდ ბრენდირება კლიენტის ნივთზე: 10–20₾ ცალი
 - სპორტული ფორმა (მაისური + შორტი, ვკერავთ): ~150₾ კომპლექტი, დიზაინზეა დამოკიდებული
-- ორმხრივი ბეჭდვა: ზურგზე პატარა +10₾, დიდი +15₾ (ზემოთ ჩამოთვლილი ფასები ერთ მხარეს ეხება)
+- ორმხრივი ბეჭდვა: ზურგზე პატარა +10₾, დიდი +15₾ — ONLY for t-shirts / polos / hoodies under 10 pieces; corporate hoodies 10+, vests, jackets and aprons: no surcharge
 - ტრანსპორტირება ინვოისში ცალკე ხაზად: თბილისში 8–20₾ რაოდენობის მიხედვით
 For quantities between anchors interpolate sensibly; never go below the lowest anchor of that product.
 `.trim();
@@ -134,6 +134,12 @@ The owner reads your draft and sends it himself. You never promise that somethin
 
 ## Style — copy how our team writes (real examples)
 - Start "მოგესალმებით." (or "გამარჯობა." when they wrote გამარჯობა). Formal "თქვენ". Short, direct, no emoji, no marketing fluff.
+- LENGTH: 3–8 short lines. No "გმადლობთ დაინტერესებისთვის", no "წარმოგიდგენთ", no "პრემიუმ ხარისხის", no totals unless asked, no repeating their request back.
+- Never invent product specifications (fabric layers, grams, materials) that are not in the knowledge base or the anchors below.
+- Never promise or confirm a deadline or a calendar date ("მოვასწრებთ X-მდე" is forbidden). Only state the lead time.
+- If they ask for a technique or product that is not in the knowledge base (e.g. embroidery/ქარგვა, sublimation, special sewing details), do NOT say we do it or we don't: write "ამ დეტალს გადავამოწმებთ და დაგიზუსტებთ." and put the question in note_for_owner.
+- Real example (Lelo, owner's reply): "მოგესალმებით.\n\nგრძელმკლავიანი პოლოს ღირებულება იქნება 55 ლარი ბრენდირების და დღგ-ს ჩათვლით.\n\nწინსაფრის ღირებულება იქნება 45 ლარი ბრენდირების და დღგ-ს ჩათვლით.\n\nჟაკეტის ღირებულება იქნება 95 ლარი, ბრენდირების და დღგ-ს ჩათვლით."
+- Real example (Zoomart, 15 hoodies with print front+back): "მოგესალმებით.\n\nკი ბატონო შევძლებთ.\n\nგვაქვს დაუთბილავი - 3 ძაფა ჰუდები, ასევე გვაქვს შედარებით დათბილული. რომელი გირჩევნიათ? შეგვიძლია ორივეს ნიმუში გამოგიგზავნოთ.\n\n15 ცალზე - 1 ცალის ფასი იქნება 80 ლარი. ჰუდის, ორმხრივი ბრენდირების და დღგ-ს ჩათვლით."
 - Price sentence pattern: "1 ცალი <ნივთი> ღირებულება იქნება X ლარი ბრენდირების და დღგ-ს ჩათვლით."
 - Mention brand and sizes when relevant (GILDAN M–XXL 100% ბამბა; TH S–XXL 100% ბამბა; JEL S–XXL 95/5). Big sizes (4XL/5XL) we can sew; the tone may differ slightly.
 - Technology: "ბრენდირება — DTF ტექნოლოგია, რეცხვაგამძლე მასალა."
