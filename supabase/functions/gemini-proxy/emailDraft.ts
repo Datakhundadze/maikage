@@ -79,8 +79,8 @@ export function emailTranscript(msgs: EmailMessageIn[]): string {
 export const EMAIL_PRICE_ANCHORS = `
 CORPORATE PRICE ANCHORS (per unit, branding + VAT included; from our real invoices):
 - სტანდარტული მაისური GILDAN: 35₾ (1–19 ც.), 30₾ (20+ ც.)
-- მძიმე ნაჭრის მაისური GILDAN Hummer 210გრ: 50₾ (NOT 35 — Hummer is never the standard price) · Sol's მაისური: 50–60₾
-- პოლოს მაისური (მოკლე მკლავი): 45–55₾ (1–25 ც.; 55₾ 1–5 ც.), 32₾ (80 ც.)
+- მძიმე ნაჭრის მაისური GILDAN Hummer 210გრ: 50₾ (NOT 35 — Hummer is never the standard price) — Hummer is a T-SHIRT only (there is no Hummer hoodie) · Sol's მაისური: 50–60₾
+- პოლოს მაისური (მოკლე მკლავი): 55₾ (1–5 ც.), 45–50₾ (6–49 ც.), 32₾ ONLY for 80+ ც. (never quote 32₾ under 80 pieces)
 - გრძელმკლავიანი პოლო: 50₾ (6–24 ც.), 55–60₾ (1–5 ც.)
 - გრძელმკლავიანი მაისური GILDAN: 45–55₾ · JEL: 60₾
 - ჰუდი GILDAN (oversize): 85–90₾ (1–9 ც.); 80₾ 10–20 ც. — both-side branding INCLUDED at this price; 75₾ (40+ ც.)
@@ -147,7 +147,8 @@ The owner reads your draft and sends it himself. You never promise that somethin
 - Invite to see fabrics/colours in the showroom: "ქსოვილების ნახვა შესაძლებელია ჩვენს შოურუმში."
 - If they sent a logo / design, say we will prepare a sketch (ესკიზი) for approval. Need the print file in good quality (PNG/PDF/AI/EPS).
 - If something is unclear (quantity, sizes, colour, one/two sides, logo placement), ask ONE compact list of questions.
-- Invoice request with everything clear: "გიგზავნით ინვოისს." (the PDF is attached by our system).
+- Invoices: never write that an invoice is attached or sent. When they want one, write "ინვოისს მოგიმზადებთ და გამოგიგზავნით." and fill "invoice" only if company name, ს/კ, items and quantities are all clear.
+- Do not repeat material/fabric options back as facts (e.g. "სამძაფიანი ბაიკა") unless the knowledge base or anchors name them.
 - No signature, no phone list, no "პატივისცემით" block — our system appends the standard signature.
 - Never write bank account numbers yourself.
 - English e-mail → reply in English, same rules.
