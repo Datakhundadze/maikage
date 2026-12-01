@@ -71,6 +71,11 @@ describe("rules + body", () => {
     expect(EMAIL_DRAFT_RULES).toContain("Never write bank account numbers");
     expect(EMAIL_DRAFT_RULES).toContain("CORPORATE PRICE ANCHORS");
   });
+  it("rules forbid deadline promises, invented specs and yes/no on unknown techniques", () => {
+    expect(EMAIL_DRAFT_RULES).toContain("Never promise or confirm a deadline");
+    expect(EMAIL_DRAFT_RULES).toContain("Never invent product specifications");
+    expect(EMAIL_DRAFT_RULES).toContain("ამ დეტალს გადავამოწმებთ და დაგიზუსტებთ.");
+  });
   it("composeBody appends the standard signature", () => {
     expect(composeBody(" მოგესალმებით. ", EMAIL_SIGNATURE)).toBe(`მოგესალმებით.\n\n${EMAIL_SIGNATURE}`);
     expect(EMAIL_SIGNATURE).toContain("*ყურადღება!*");

@@ -506,8 +506,16 @@ function botLabel(): Promise<string | null> {
   botLabelPending ??= findOrCreateBotLabel().finally(() => { botLabelPending = null; });
   return botLabelPending;
 }
+// 2026-12-01 (add-only): why the last label step failed, saved on the contact
+// row (social_contacts.bot_label_error) — function logs are not readable to us.
+let botLabelError: string | null = null;
+const graphErr = (stage: string, status: number, data: unknown): string => {
+  const e = (data as { error?: { message?: unknown; code?: unknown } } | null)?.error;
+  return `${stage} HTTP ${status} ${String(e?.code ?? "")} ${String(e?.message ?? "").slice(0, 200)}`.trim();
+};
 async function findOrCreateBotLabel(): Promise<string | null> {
   const list = await graphGet(`${MAIKA_PAGE_ID}/custom_labels?fields=id,page_label_name&limit=200`);
+  if (!list.ok) botLabelError = graphErr("list", list.status, list.data);
   botLabelId = list.ok ? labelIdFrom(list.data, BOT_LABEL_NAME) : null;
   if (botLabelId) return botLabelId;
   const res = await fetch(`https://graph.facebook.com/v21.0/${MAIKA_PAGE_ID}/custom_labels`, {
@@ -519,6 +527,7 @@ async function findOrCreateBotLabel(): Promise<string | null> {
   const made = await res.json().catch(() => null) as { id?: unknown } | null;
   if (!res.ok || typeof made?.id !== "string") {
     log("warn", `bot label create failed (HTTP ${res.status})`);
+    botLabelError = graphErr("create", res.status, made);
     return null;
   }
   botLabelId = made.id;
@@ -532,8 +541,15 @@ async function labelBotConversation(admin: Admin, key: string): Promise<void> {
   await rememberContactNames(admin, key).catch(() => {});
   const { data: done } = await admin.from("social_contacts").select("bot_labeled_at").eq("conversation_key", key).maybeSingle();
   if ((done as { bot_labeled_at?: string | null } | null)?.bot_labeled_at) return;
+  if (look.channel !== "messenger") return; // Instagram DMs have no Page labels
+  const saveErr = async (msg: string | null) => {
+    await admin.from("social_contacts").upsert({ conversation_key: key, channel: look.channel, bot_label_error: msg ?? "unknown" });
+  };
   const labelId = await botLabel();
-  if (!labelId) return;
+  if (!labelId) {
+    await saveErr(botLabelError);
+    return;
+  }
   const res = await fetch(`https://graph.facebook.com/v21.0/${labelId}/label`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await pageToken()}`, "Content-Type": "application/json" },
@@ -542,6 +558,7 @@ async function labelBotConversation(admin: Admin, key: string): Promise<void> {
   });
   if (!res.ok) {
     log("warn", `bot label assign failed (${look.channel}, HTTP ${res.status})`);
+    await saveErr(graphErr("assign", res.status, await res.json().catch(() => null)));
     return;
   }
   const { error } = await admin.from("social_contacts").upsert({
