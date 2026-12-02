@@ -78,7 +78,9 @@ describe("rules + body", () => {
   });
   it("composeBody appends the standard signature", () => {
     expect(composeBody(" მოგესალმებით. ", EMAIL_SIGNATURE)).toBe(`მოგესალმებით.\n\n${EMAIL_SIGNATURE}`);
-    expect(EMAIL_SIGNATURE).toContain("*ყურადღება!*");
+    expect(EMAIL_SIGNATURE).toContain("არ ექვემდებარება დაბრუნებას");
+    expect(EMAIL_SIGNATURE).not.toContain("*");
+    expect(EMAIL_SIGNATURE.split("\n").length).toBeLessThanOrEqual(7);
   });
   it("botRequestFrom validates ids and images", () => {
     expect(botRequestFrom({ thread_id: "abc", message_id: "1a2b3c4d", messages: [{}] })).toBeNull();
