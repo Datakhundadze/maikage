@@ -1,0 +1,392 @@
+// DTF queue + sheet layout ("მინი ქორელი", 2026-12-02).
+//
+// dtf_items  = print files waiting for the DTF printer (site order sides from
+//              the print package, or files uploaded by staff — e.g. photos from
+//              Messenger / Instagram / WhatsApp).
+// dtf_sheets = one 28 cm-wide sheet (≤ 100 cm) laid out here; "ready" sheets
+//              are rendered by the shop-PC agent (TIFF for MainTop now, PRN for
+//              PrintExp later). Schema: supabase/migrations/20261202170000_dtf_editor.sql
+//
+// Files live in the PRIVATE bucket "dtf" (admin-only RLS). The tables are not
+// in the generated Database types yet → (supabase as any), like other
+// schema-ahead-of-types admin code.
+
+import { supabase } from "@/integrations/supabase/client";
+import { readPngDpi } from "@/lib/printPackage/pngDpi";
+import { renderSidePrint, unitSides, type PackageUnit, type PhotoChoice } from "@/lib/printPackage/buildPrintPackage";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+export const DTF_BUCKET = "dtf";
+export const SHEET_WIDTH_CM = 28;
+export const SHEET_MAX_LENGTH_CM = 100;
+export const DEFAULT_GAP_MM = 5;
+/** Below this effective resolution the editor warns that the print may look soft. */
+export const MIN_GOOD_DPI = 150;
+
+export type DtfSource = "order" | "upload" | "social";
+export type DtfRotation = 0 | 90 | 180 | 270;
+
+export interface DtfItem {
+  id: string;
+  created_at: string;
+  source: DtfSource;
+  order_id: string | null;
+  side: "front" | "back" | null;
+  label: string | null;
+  file_path: string;
+  width_px: number | null;
+  height_px: number | null;
+  width_cm: number;
+  height_cm: number;
+  rotation: DtfRotation;
+  qty: number;
+  status: "queued" | "placed" | "printed" | "archived";
+  sheet_id: string | null;
+  notes: string | null;
+}
+
+export interface DtfPlacement {
+  item_id: string;
+  copy: number;
+  file_path: string;
+  /** Position of the placed (possibly rotated) box on the sheet, cm from top-left. */
+  x_cm: number;
+  y_cm: number;
+  /** Size of the placed box on the sheet (after rotation). */
+  w_cm: number;
+  h_cm: number;
+  /** Rotation applied to the source image, clockwise degrees. */
+  rotation: DtfRotation;
+}
+
+export interface DtfSheet {
+  id: string;
+  created_at: string;
+  name: string | null;
+  width_cm: number;
+  length_cm: number;
+  gap_mm: number;
+  layout: DtfPlacement[];
+  status: "draft" | "ready" | "processing" | "done" | "error";
+  output_format: "tiff" | "prn";
+  output_name: string | null;
+  error: string | null;
+  sent_at: string | null;
+  processed_at: string | null;
+}
+
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** Effective DPI of an item at its current print size. */
+export function itemDpi(it: Pick<DtfItem, "width_px" | "width_cm">): number | null {
+  if (!it.width_px || !(it.width_cm > 0)) return null;
+  return Math.round(it.width_px / (it.width_cm / 2.54));
+}
+
+/** Size of an item's box on the sheet once its rotation is applied. */
+export function rotatedSize(it: Pick<DtfItem, "width_cm" | "height_cm" | "rotation">) {
+  const turned = it.rotation === 90 || it.rotation === 270;
+  return turned ? { w: it.height_cm, h: it.width_cm } : { w: it.width_cm, h: it.height_cm };
+}
+
+// ─── queue ──────────────────────────────────────────────────────────────────
+
+export async function listQueue(): Promise<DtfItem[]> {
+  const { data, error } = await db
+    .from("dtf_items")
+    .select("*")
+    .eq("status", "queued")
+    .order("created_at", { ascending: true })
+    .limit(300);
+  if (error) throw error;
+  return (data ?? []).map(normalizeItem);
+}
+
+export async function listSheets(limit = 20): Promise<DtfSheet[]> {
+  const { data, error } = await db
+    .from("dtf_sheets")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []) as DtfSheet[];
+}
+
+function normalizeItem(r: Record<string, unknown>): DtfItem {
+  return {
+    ...(r as unknown as DtfItem),
+    width_cm: Number(r.width_cm),
+    height_cm: Number(r.height_cm),
+    rotation: Number(r.rotation) as DtfRotation,
+    qty: Number(r.qty),
+  };
+}
+
+export async function updateItem(id: string, patch: Partial<Pick<DtfItem, "width_cm" | "height_cm" | "rotation" | "qty" | "label" | "status" | "notes">>) {
+  const clean = { ...patch };
+  if (clean.width_cm != null) clean.width_cm = round2(clean.width_cm);
+  if (clean.height_cm != null) clean.height_cm = round2(clean.height_cm);
+  const { error } = await db.from("dtf_items").update(clean).eq("id", id);
+  if (error) throw error;
+}
+
+export async function signedUrls(paths: string[], seconds = 3600): Promise<Record<string, string>> {
+  const uniq = [...new Set(paths)].filter(Boolean);
+  if (!uniq.length) return {};
+  const { data, error } = await supabase.storage.from(DTF_BUCKET).createSignedUrls(uniq, seconds);
+  if (error) throw error;
+  const out: Record<string, string> = {};
+  for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl;
+  return out;
+}
+
+async function pngSize(png: Uint8Array): Promise<{ w: number; h: number }> {
+  // IHDR: width/height are the first two u32 after the 8-byte signature + 8-byte chunk header
+  const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  return { w: dv.getUint32(16), h: dv.getUint32(20) };
+}
+
+function fitToSheet(wCm: number, hCm: number): { w: number; h: number } {
+  let w = wCm, h = hCm;
+  if (w > SHEET_WIDTH_CM) { h *= SHEET_WIDTH_CM / w; w = SHEET_WIDTH_CM; }
+  if (h > SHEET_MAX_LENGTH_CM) { w *= SHEET_MAX_LENGTH_CM / h; h = SHEET_MAX_LENGTH_CM; }
+  return { w: round2(w), h: round2(h) };
+}
+
+async function uploadPng(path: string, png: Uint8Array) {
+  const { error } = await supabase.storage
+    .from(DTF_BUCKET)
+    .upload(path, new Blob([png as unknown as BlobPart], { type: "image/png" }), { contentType: "image/png", upsert: true });
+  if (error) throw error;
+}
+
+/**
+ * Send an order (cart) to the DTF queue: renders every print side with the
+ * SAME code and photo-background choices as the „საბეჭდი პაკეტი" (real size,
+ * 300 DPI), uploads the PNGs and creates / refreshes one queue row per side.
+ */
+export async function addPackageToDtf(
+  units: PackageUnit[],
+  choices: Record<string, PhotoChoice>,
+  onProgress?: (msg: string) => void,
+): Promise<{ added: number; updated: number; skipped: string[] }> {
+  let added = 0, updated = 0;
+  const skipped: string[] = [];
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    const row = u.row;
+    for (const side of unitSides(row)) {
+      onProgress?.(`DTF: ნივთი ${i + 1}, ${side === "front" ? "წინა" : "უკანა"} მხარე…`);
+      const p = await renderSidePrint(row, side, choices);
+      if (!p) { skipped.push(`${i + 1}/${side}`); continue; }
+      const dpi = readPngDpi(p.png) ?? 300;
+      const raw = p.size
+        ? { w: p.size.widthCm, h: p.size.heightCm }
+        : { w: (p.widthPx / dpi) * 2.54, h: (p.heightPx / dpi) * 2.54 };
+      const sz = fitToSheet(raw.w, raw.h);
+      const path = `orders/${row.id}/${side}-${Date.now()}.png`;
+      await uploadPng(path, p.png);
+      const label = [`${row.first_name ?? ""} ${row.last_name ?? ""}`.trim(), row.product, row.color, row.size]
+        .filter(Boolean)
+        .join(" · ");
+      const fields = {
+        label,
+        file_path: path,
+        width_px: p.widthPx,
+        height_px: p.heightPx,
+        width_cm: sz.w,
+        height_cm: sz.h,
+        qty: Math.max(1, u.count),
+        status: "queued",
+        sheet_id: null,
+        notes: p.notes.length ? p.notes.join("; ") : null,
+      };
+      const { data: existing, error: selErr } = await db
+        .from("dtf_items")
+        .select("id")
+        .eq("source", "order")
+        .eq("order_id", row.id)
+        .eq("side", side)
+        .maybeSingle();
+      if (selErr) throw selErr;
+      if (existing?.id) {
+        const { error } = await db.from("dtf_items").update({ ...fields, rotation: 0 }).eq("id", existing.id);
+        if (error) throw error;
+        updated++;
+      } else {
+        const { error } = await db.from("dtf_items").insert({ ...fields, source: "order", order_id: row.id, side });
+        if (error) throw error;
+        added++;
+      }
+    }
+  }
+  return { added, updated, skipped };
+}
+
+/**
+ * Staff upload (Messenger / Instagram / WhatsApp photo, a corporate logo…).
+ * PNG only (transparency = no white ink). Size comes from the PNG's DPI when it
+ * has one, else 300 DPI; anything wider than 28 cm is scaled to fit.
+ */
+export async function uploadToDtf(file: File, source: DtfSource = "upload"): Promise<void> {
+  if (file.type !== "image/png") throw new Error("მხოლოდ PNG (გამჭვირვალე ფონით)");
+  const png = new Uint8Array(await file.arrayBuffer());
+  const { w, h } = await pngSize(png);
+  const dpi = readPngDpi(png) ?? 300;
+  const sz = fitToSheet((w / dpi) * 2.54, (h / dpi) * 2.54);
+  const safeName = file.name.replace(/[^\w.-]+/g, "_").slice(0, 60);
+  const path = `uploads/${Date.now()}-${safeName}`;
+  await uploadPng(path, png);
+  const { error } = await db.from("dtf_items").insert({
+    source,
+    label: file.name.replace(/\.png$/i, ""),
+    file_path: path,
+    width_px: w,
+    height_px: h,
+    width_cm: sz.w,
+    height_cm: sz.h,
+    qty: 1,
+  });
+  if (error) throw error;
+}
+
+// ─── packing (MaxRects, best-short-side-fit) ───────────────────────────────
+
+interface Rect { x: number; y: number; w: number; h: number }
+
+class MaxRects {
+  free: Rect[];
+  constructor(public W: number, public H: number) {
+    this.free = [{ x: 0, y: 0, w: W, h: H }];
+  }
+  find(w: number, h: number): Rect | null {
+    let best: Rect | null = null, bestShort = Infinity, bestLong = Infinity, bestY = Infinity;
+    for (const f of this.free) {
+      if (w <= f.w + 1e-9 && h <= f.h + 1e-9) {
+        const short = Math.min(f.w - w, f.h - h), long = Math.max(f.w - w, f.h - h);
+        // prefer the top of the sheet (less film), then the tightest fit
+        if (f.y < bestY - 1e-9 || (Math.abs(f.y - bestY) < 1e-9 && (short < bestShort || (short === bestShort && long < bestLong)))) {
+          best = { x: f.x, y: f.y, w, h }; bestShort = short; bestLong = long; bestY = f.y;
+        }
+      }
+    }
+    return best;
+  }
+  place(r: Rect) {
+    const next: Rect[] = [];
+    for (const f of this.free) {
+      if (r.x >= f.x + f.w || r.x + r.w <= f.x || r.y >= f.y + f.h || r.y + r.h <= f.y) { next.push(f); continue; }
+      if (r.x > f.x) next.push({ x: f.x, y: f.y, w: r.x - f.x, h: f.h });
+      if (r.x + r.w < f.x + f.w) next.push({ x: r.x + r.w, y: f.y, w: f.x + f.w - (r.x + r.w), h: f.h });
+      if (r.y > f.y) next.push({ x: f.x, y: f.y, w: f.w, h: r.y - f.y });
+      if (r.y + r.h < f.y + f.h) next.push({ x: f.x, y: r.y + r.h, w: f.w, h: f.y + f.h - (r.y + r.h) });
+    }
+    // drop rectangles contained in others
+    this.free = next.filter((a, i) => !next.some((b, j) => j !== i &&
+      a.x >= b.x - 1e-9 && a.y >= b.y - 1e-9 && a.x + a.w <= b.x + b.w + 1e-9 && a.y + a.h <= b.y + b.h + 1e-9 &&
+      (j < i || a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h)));
+  }
+}
+
+export interface PackedSheet {
+  placements: DtfPlacement[];
+  /** Film actually used, cm (last row + nothing after it). */
+  length_cm: number;
+}
+
+/**
+ * Lay the queue out on 28 cm sheets, ≤ maxLen cm each. Every copy (qty) is its
+ * own box. With autoRotate, a box may be turned 90° when that fits better;
+ * the turn is added to the item's own rotation.
+ */
+export function packItems(
+  items: DtfItem[],
+  opts: { gapMm?: number; maxLengthCm?: number; autoRotate?: boolean } = {},
+): { sheets: PackedSheet[]; tooBig: DtfItem[] } {
+  const gap = (opts.gapMm ?? DEFAULT_GAP_MM) / 10;
+  const maxLen = opts.maxLengthCm ?? SHEET_MAX_LENGTH_CM;
+  const autoRotate = opts.autoRotate ?? true;
+  type Box = { item: DtfItem; copy: number; w: number; h: number };
+  const boxes: Box[] = [];
+  const tooBig: DtfItem[] = [];
+  for (const it of items) {
+    const { w, h } = rotatedSize(it);
+    const fitsAsIs = w <= SHEET_WIDTH_CM && h <= maxLen;
+    const fitsTurned = autoRotate && h <= SHEET_WIDTH_CM && w <= maxLen;
+    if (!fitsAsIs && !fitsTurned) { tooBig.push(it); continue; }
+    for (let c = 0; c < it.qty; c++) boxes.push({ item: it, copy: c + 1, w, h });
+  }
+  // big first: by longer side, then area
+  boxes.sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h);
+
+  const sheets: PackedSheet[] = [];
+  let pending = boxes;
+  while (pending.length) {
+    // the bin is gap-padded on the right/bottom so every box can carry its gap
+    const bin = new MaxRects(SHEET_WIDTH_CM + gap, maxLen + gap);
+    const placements: DtfPlacement[] = [];
+    const left: Box[] = [];
+    for (const b of pending) {
+      const asIs = b.w <= SHEET_WIDTH_CM ? bin.find(b.w + gap, b.h + gap) : null;
+      const turned = autoRotate && b.h <= SHEET_WIDTH_CM ? bin.find(b.h + gap, b.w + gap) : null;
+      let pick: Rect | null = asIs, turn = false;
+      if (turned && (!asIs || turned.y + turned.h < asIs.y + asIs.h - 1e-6)) { pick = turned; turn = true; }
+      if (!pick) { left.push(b); continue; }
+      bin.place(pick);
+      const rot = (((b.item.rotation + (turn ? 90 : 0)) % 360) as DtfRotation);
+      placements.push({
+        item_id: b.item.id,
+        copy: b.copy,
+        file_path: b.item.file_path,
+        x_cm: round2(pick.x),
+        y_cm: round2(pick.y),
+        w_cm: round2(turn ? b.h : b.w),
+        h_cm: round2(turn ? b.w : b.h),
+        rotation: rot,
+      });
+    }
+    if (!placements.length) { left.forEach((b) => tooBig.push(b.item)); break; }
+    const length = placements.reduce((m, p) => Math.max(m, p.y_cm + p.h_cm), 0);
+    sheets.push({ placements, length_cm: round2(length) });
+    pending = left;
+  }
+  return { sheets, tooBig: [...new Set(tooBig)] };
+}
+
+/** Save packed sheets as "ready" for the shop-PC agent and take their items off the queue. */
+export async function sendSheetsToPrint(sheets: PackedSheet[], gapMm = DEFAULT_GAP_MM): Promise<string[]> {
+  const ids: string[] = [];
+  for (const s of sheets) {
+    const stamp = new Date().toLocaleString("ka-GE", { dateStyle: "short", timeStyle: "short" });
+    const { data, error } = await db
+      .from("dtf_sheets")
+      .insert({
+        name: `ფურცელი ${stamp}`,
+        width_cm: SHEET_WIDTH_CM,
+        length_cm: Math.max(1, s.length_cm),
+        gap_mm: gapMm,
+        layout: s.placements,
+        status: "ready",
+        output_format: "tiff",
+        sent_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    ids.push(data.id);
+    const itemIds = [...new Set(s.placements.map((p) => p.item_id))];
+    const { error: upErr } = await db.from("dtf_items").update({ status: "placed", sheet_id: data.id }).in("id", itemIds);
+    if (upErr) throw upErr;
+  }
+  return ids;
+}
+
+/** Put a sheet's items back in the queue (e.g. it failed or needs changes). */
+export async function returnSheetToQueue(sheetId: string): Promise<void> {
+  const { error } = await db.from("dtf_items").update({ status: "queued", sheet_id: null }).eq("sheet_id", sheetId);
+  if (error) throw error;
+  const { error: e2 } = await db.from("dtf_sheets").update({ status: "draft" }).eq("id", sheetId);
+  if (e2) throw e2;
+}
