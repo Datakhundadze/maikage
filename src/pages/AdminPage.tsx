@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, LayoutDashboard, ShoppingCart, Image, Users, BarChart3, Lock, Building2, Package, LogOut, Search, Sparkles, Handshake, Wand2, Store, Images, MessageSquare, MessageCircle, Newspaper, Inbox, PhoneCall, FlaskConical, Wallet, Bot } from "lucide-react";
+import { ArrowLeft, LayoutDashboard, ShoppingCart, Image, Users, BarChart3, Lock, Building2, Package, LogOut, Search, Sparkles, Handshake, Wand2, Store, Images, MessageSquare, MessageCircle, Newspaper, Inbox, PhoneCall, FlaskConical, Wallet, Bot, Printer } from "lucide-react";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 // Each admin tab is large (full-page CRUD UIs with their own forms,
 // tables, and supabase fetchers). Lazy-load them so visiting /admin
@@ -31,13 +31,14 @@ const AdminCallbacks = lazyWithRetry(() => import("@/components/admin/AdminCallb
 const AiAgent = lazyWithRetry(() => import("@/components/admin/AiAgent"));
 const AdminModelLab = lazyWithRetry(() => import("@/components/admin/AdminModelLab"));
 const AdminSpend = lazyWithRetry(() => import("@/components/admin/AdminSpend"));
+const AdminDtf = lazyWithRetry(() => import("@/components/admin/AdminDtf"));
 import { useAuth } from "@/hooks/useAuth";
 import { useAdminCheck } from "@/hooks/useAdminCheck";
 import { useAdminTabBadges, type BadgeTabId } from "@/hooks/useAdminTabBadges";
 import { supabase } from "@/integrations/supabase/client";
 import SeoHead from "@/components/SeoHead";
 
-type Tab = "dashboard" | "orders" | "designs" | "generations" | "users" | "analytics" | "corporate" | "catalog" | "seo" | "ai-agent" | "partners" | "showroom" | "portfolio" | "blog" | "feedback" | "chat-history" | "social-inbox" | "callbacks" | "model-lab" | "spend" | "bot-sketches";
+type Tab = "dashboard" | "orders" | "designs" | "generations" | "users" | "analytics" | "corporate" | "catalog" | "seo" | "ai-agent" | "partners" | "showroom" | "portfolio" | "blog" | "feedback" | "chat-history" | "social-inbox" | "callbacks" | "model-lab" | "spend" | "bot-sketches" | "dtf";
 type Mode = "login" | "signup" | "forgot";
 
 // Cost control — flip to true to re-enable the AI Trend Agent tab. The tab
@@ -51,6 +52,7 @@ const AI_AGENT_ENABLED = false;
 const ALL_TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "დეშბორდი", icon: LayoutDashboard },
   { id: "orders", label: "შეკვეთები", icon: ShoppingCart },
+  { id: "dtf", label: "DTF ბეჭდვა", icon: Printer },
   { id: "callbacks", label: "დარეკვის მოთხოვნები", icon: PhoneCall },
   { id: "social-inbox", label: "შეტყობინებები", icon: Inbox },
   { id: "bot-sketches", label: "ბოტის ესკიზები", icon: Bot },
@@ -80,14 +82,14 @@ const TABS = ALL_TABS.filter((t) => t.id !== "ai-agent" || AI_AGENT_ENABLED);
 // src/test/adminTabRows.test.ts checks both rules. A row entry missing from
 // TABS (ai-agent while disabled) is simply not rendered.
 const TAB_ROWS: Tab[][] = [
-  ["dashboard", "orders", "callbacks", "social-inbox", "bot-sketches", "corporate", "users", "designs", "catalog"],
+  ["dashboard", "orders", "dtf", "callbacks", "social-inbox", "bot-sketches", "corporate", "users", "designs", "catalog"],
   ["chat-history", "feedback", "generations", "model-lab", "portfolio", "showroom", "blog", "partners", "seo", "ai-agent", "analytics", "spend"],
 ];
 
 function readTabFromUrl(): Tab {
   const params = new URLSearchParams(window.location.search);
   const v = params.get("tab");
-  if (v === "orders" || v === "designs" || v === "generations" || v === "users" || v === "analytics" || v === "corporate" || v === "catalog" || v === "seo" || v === "ai-agent" || v === "partners" || v === "showroom" || v === "portfolio" || v === "blog" || v === "feedback" || v === "chat-history" || v === "social-inbox" || v === "callbacks" || v === "model-lab" || v === "spend" || v === "bot-sketches") return v;
+  if (v === "orders" || v === "designs" || v === "generations" || v === "users" || v === "analytics" || v === "corporate" || v === "catalog" || v === "seo" || v === "ai-agent" || v === "partners" || v === "showroom" || v === "portfolio" || v === "blog" || v === "feedback" || v === "chat-history" || v === "social-inbox" || v === "callbacks" || v === "model-lab" || v === "spend" || v === "bot-sketches" || v === "dtf") return v;
   return "dashboard";
 }
 
@@ -472,6 +474,7 @@ export default function AdminPage() {
           {activeTab === "bot-sketches" && <AdminBotSketches />}
           {activeTab === "callbacks" && <AdminCallbacks />}
           {activeTab === "spend" && <AdminSpend />}
+          {activeTab === "dtf" && <AdminDtf />}
         </Suspense>
       </div>
     </div>

@@ -1,0 +1,349 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
+import { RotateCw, Upload, LayoutGrid, Send, Trash2, RefreshCw, Undo2 } from "lucide-react";
+import {
+  DEFAULT_GAP_MM,
+  MIN_GOOD_DPI,
+  SHEET_MAX_LENGTH_CM,
+  SHEET_WIDTH_CM,
+  itemDpi,
+  listQueue,
+  listSheets,
+  packItems,
+  returnSheetToQueue,
+  rotatedSize,
+  sendSheetsToPrint,
+  signedUrls,
+  updateItem,
+  uploadToDtf,
+  type DtfItem,
+  type DtfPlacement,
+  type DtfRotation,
+  type DtfSheet,
+  type PackedSheet,
+} from "@/lib/dtf/dtf";
+
+// Admin „DTF" tab — the shop's "mini Corel" (2026-12-02).
+// Queue of print files (site orders via the print package's „DTF რიგში" button,
+// or PNG uploads) → edit size / rotation / quantity → auto layout on 28 cm
+// sheets (≤ 1 m) → „ბეჭდვაზე გაგზავნა". The shop-PC agent renders "ready"
+// sheets into the printer file.
+
+const CHECKER = "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%) 50% / 12px 12px";
+const PX_PER_CM = 12; // sheet preview scale
+
+const STATUS_LABELS: Record<DtfSheet["status"], string> = {
+  draft: "დრაფტი",
+  ready: "რიგშია პრინტერთან",
+  processing: "მზადდება",
+  done: "მზადაა",
+  error: "შეცდომა",
+};
+
+const SOURCE_LABELS: Record<DtfItem["source"], string> = { order: "საიტი", upload: "ატვირთული", social: "სოც. ქსელი" };
+
+export default function AdminDtf() {
+  const { toast } = useToast();
+  const [items, setItems] = useState<DtfItem[]>([]);
+  const [sheets, setSheets] = useState<DtfSheet[]>([]);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [gapMm, setGapMm] = useState(DEFAULT_GAP_MM);
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [preview, setPreview] = useState<{ sheets: PackedSheet[]; tooBig: DtfItem[] } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [q, s] = await Promise.all([listQueue(), listSheets()]);
+      setItems(q);
+      setSheets(s);
+      setUrls(await signedUrls(q.map((i) => i.file_path)));
+    } catch (e) {
+      toast({ title: "DTF რიგი ვერ ჩაიტვირთა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // any edit invalidates the layout preview
+  const patchLocal = (id: string, patch: Partial<DtfItem>) => {
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+    setPreview(null);
+  };
+
+  async function save(id: string, patch: Partial<DtfItem>) {
+    try {
+      await updateItem(id, patch);
+    } catch (e) {
+      toast({ title: "ვერ შეინახა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      load();
+    }
+  }
+
+  function setWidth(it: DtfItem, w: number) {
+    if (!(w > 0)) return;
+    const k = it.height_cm / it.width_cm;
+    let nw = Math.min(w, SHEET_WIDTH_CM), nh = nw * k;
+    if (nh > SHEET_MAX_LENGTH_CM) { nh = SHEET_MAX_LENGTH_CM; nw = nh / k; }
+    patchLocal(it.id, { width_cm: round1(nw), height_cm: round1(nh) });
+  }
+  function setHeight(it: DtfItem, h: number) {
+    if (!(h > 0)) return;
+    const k = it.width_cm / it.height_cm;
+    let nh = Math.min(h, SHEET_MAX_LENGTH_CM), nw = nh * k;
+    if (nw > SHEET_WIDTH_CM) { nw = SHEET_WIDTH_CM; nh = nw / k; }
+    patchLocal(it.id, { width_cm: round1(nw), height_cm: round1(nh) });
+  }
+
+  async function onUpload(files: FileList | null) {
+    if (!files?.length) return;
+    setBusy("იტვირთება…");
+    let ok = 0;
+    for (const f of Array.from(files)) {
+      try {
+        await uploadToDtf(f);
+        ok++;
+      } catch (e) {
+        toast({ title: `${f.name} ვერ აიტვირთა`, description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      }
+    }
+    setBusy(null);
+    if (fileRef.current) fileRef.current.value = "";
+    if (ok) toast({ title: `${ok} ფაილი დაემატა რიგში ✓` });
+    load();
+  }
+
+  function layout() {
+    if (!items.length) return;
+    setPreview(packItems(items, { gapMm, autoRotate }));
+  }
+
+  async function send() {
+    if (!preview?.sheets.length) return;
+    setBusy("იგზავნება…");
+    try {
+      const ids = await sendSheetsToPrint(preview.sheets, gapMm);
+      toast({ title: `${ids.length} ფურცელი გაიგზავნა პრინტერთან ✓` });
+      setPreview(null);
+      load();
+    } catch (e) {
+      toast({ title: "ვერ გაიგზავნა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function backToQueue(id: string) {
+    try {
+      await returnSheetToQueue(id);
+      toast({ title: "ფურცლის ფაილები რიგში დაბრუნდა" });
+      load();
+    } catch (e) {
+      toast({ title: "ვერ დაბრუნდა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    }
+  }
+
+  const totalCopies = useMemo(() => items.reduce((s, i) => s + i.qty, 0), [items]);
+  const filmCm = preview?.sheets.reduce((s, sh) => s + sh.length_cm, 0) ?? 0;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-semibold mr-auto">DTF — ფურცლის მომზადება</h2>
+        <input ref={fileRef} type="file" accept="image/png" multiple className="hidden" onChange={(e) => onUpload(e.target.files)} />
+        <Button variant="outline" size="sm" className="gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+          <Upload className="h-4 w-4" /> PNG ატვირთვა
+        </Button>
+        <Button variant="ghost" size="sm" className="gap-1.5" onClick={load} disabled={loading}>
+          <RefreshCw className="h-4 w-4" /> განახლება
+        </Button>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        საიტის შეკვეთა რიგში ემატება შეკვეთის „საბეჭდი პაკეტიდან" ღილაკით „DTF რიგში". Facebook / Instagram / WhatsApp-ის ფაილი — PNG ატვირთვით (გამჭვირვალე ფონი = თეთრი მელანი იქ არ დაიდება). ზომა სმ-შია, პროპორცია ინახება.
+      </p>
+
+      {/* queue */}
+      <div className="rounded-lg border border-border">
+        <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-muted/30">
+          <span className="text-sm font-medium">რიგი — {items.length} ფაილი, {totalCopies} ცალი</span>
+        </div>
+        {loading ? (
+          <p className="p-4 text-sm text-muted-foreground">იტვირთება…</p>
+        ) : items.length === 0 ? (
+          <p className="p-4 text-sm text-muted-foreground">რიგი ცარიელია.</p>
+        ) : (
+          <div className="divide-y divide-border">
+            {items.map((it) => {
+              const dpi = itemDpi(it);
+              const box = rotatedSize(it);
+              return (
+                <div key={it.id} className="flex flex-wrap items-center gap-3 p-2">
+                  <div className="w-16 h-16 rounded flex items-center justify-center overflow-hidden shrink-0" style={{ background: CHECKER }}>
+                    {urls[it.file_path] && (
+                      <img src={urls[it.file_path]} alt="" className="max-w-full max-h-full object-contain" style={{ transform: `rotate(${it.rotation}deg)` }} />
+                    )}
+                  </div>
+                  <div className="min-w-[180px] flex-1">
+                    <p className="text-sm font-medium leading-tight">{it.label || "—"}</p>
+                    <div className="flex gap-1 mt-1 flex-wrap">
+                      <Badge variant="secondary" className="text-[10px]">{SOURCE_LABELS[it.source]}{it.side ? ` · ${it.side === "front" ? "წინა" : "უკანა"}` : ""}</Badge>
+                      {dpi != null && dpi < MIN_GOOD_DPI && (
+                        <Badge variant="destructive" className="text-[10px]">{dpi} DPI — შეიძლება გაბუნდოვანდეს</Badge>
+                      )}
+                    </div>
+                    {it.notes && <p className="text-[11px] text-muted-foreground mt-1">{it.notes}</p>}
+                  </div>
+                  <label className="text-xs flex items-center gap-1">
+                    სიგანე
+                    <Input type="number" step="0.5" min="1" max={SHEET_WIDTH_CM} className="h-8 w-20" value={it.width_cm}
+                      onChange={(e) => setWidth(it, Number(e.target.value))}
+                      onBlur={() => save(it.id, { width_cm: it.width_cm, height_cm: it.height_cm })} />
+                  </label>
+                  <label className="text-xs flex items-center gap-1">
+                    სიმაღლე
+                    <Input type="number" step="0.5" min="1" max={SHEET_MAX_LENGTH_CM} className="h-8 w-20" value={it.height_cm}
+                      onChange={(e) => setHeight(it, Number(e.target.value))}
+                      onBlur={() => save(it.id, { width_cm: it.width_cm, height_cm: it.height_cm })} />
+                  </label>
+                  <span className="text-xs text-muted-foreground">სმ</span>
+                  <Button size="sm" variant="outline" className="h-8 gap-1" title="90° მობრუნება"
+                    onClick={() => {
+                      const r = ((it.rotation + 90) % 360) as DtfRotation;
+                      patchLocal(it.id, { rotation: r });
+                      save(it.id, { rotation: r });
+                    }}>
+                    <RotateCw className="h-3.5 w-3.5" /> {it.rotation}°
+                  </Button>
+                  <label className="text-xs flex items-center gap-1">
+                    ცალი
+                    <Input type="number" min="1" max="500" className="h-8 w-16" value={it.qty}
+                      onChange={(e) => patchLocal(it.id, { qty: Math.max(1, Math.min(500, Math.round(Number(e.target.value) || 1))) })}
+                      onBlur={() => save(it.id, { qty: it.qty })} />
+                  </label>
+                  <span className="text-[11px] text-muted-foreground w-24">ფურცელზე {box.w}×{box.h}</span>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" title="რიგიდან ამოღება"
+                    onClick={async () => {
+                      setItems((prev) => prev.filter((x) => x.id !== it.id));
+                      setPreview(null);
+                      await save(it.id, { status: "archived" });
+                    }}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* layout */}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={layout} disabled={!items.length || !!busy} className="gap-1.5">
+          <LayoutGrid className="h-4 w-4" /> ჩალაგება ({SHEET_WIDTH_CM} სმ × {SHEET_MAX_LENGTH_CM / 100} მ)
+        </Button>
+        <label className="text-xs flex items-center gap-1">
+          დაშორება
+          <Input type="number" min="0" max="30" step="1" className="h-8 w-16" value={gapMm}
+            onChange={(e) => { setGapMm(Math.max(0, Math.min(30, Number(e.target.value) || 0))); setPreview(null); }} />
+          მმ
+        </label>
+        <label className="text-xs flex items-center gap-2">
+          <Switch checked={autoRotate} onCheckedChange={(v) => { setAutoRotate(v); setPreview(null); }} />
+          ავტომატური მობრუნება (ფირის ეკონომია)
+        </label>
+        {preview && preview.sheets.length > 0 && (
+          <Button onClick={send} disabled={!!busy} variant="default" className="gap-1.5 ml-auto">
+            <Send className="h-4 w-4" /> {busy ?? `ბეჭდვაზე გაგზავნა (${preview.sheets.length} ფურცელი, ${Math.round(filmCm)} სმ ფირი)`}
+          </Button>
+        )}
+      </div>
+
+      {preview && (
+        <div className="space-y-2">
+          {preview.tooBig.length > 0 && (
+            <p className="text-sm text-destructive">ვერ ჩაეტია (ზომა შეამცირე): {preview.tooBig.map((i) => i.label || i.id.slice(0, 6)).join(", ")}</p>
+          )}
+          <div className="flex flex-wrap gap-6 items-start">
+            {preview.sheets.map((s, si) => (
+              <SheetPreview key={si} index={si} sheet={s} urls={urls} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* sent sheets */}
+      <div className="rounded-lg border border-border">
+        <div className="px-3 py-2 border-b border-border bg-muted/30 text-sm font-medium">გაგზავნილი ფურცლები</div>
+        {sheets.length === 0 ? (
+          <p className="p-3 text-sm text-muted-foreground">ჯერ არცერთი.</p>
+        ) : (
+          <div className="divide-y divide-border">
+            {sheets.map((s) => (
+              <div key={s.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+                <span className="font-medium">{s.name || s.id.slice(0, 8)}</span>
+                <span className="text-muted-foreground">{(s.layout ?? []).length} ცალი · {Number(s.length_cm)} სმ</span>
+                <Badge variant={s.status === "error" ? "destructive" : s.status === "done" ? "default" : "secondary"} className="text-[10px]">
+                  {STATUS_LABELS[s.status] ?? s.status}
+                </Badge>
+                {s.output_name && <span className="text-xs text-muted-foreground">{s.output_name}</span>}
+                {s.error && <span className="text-xs text-destructive">{s.error}</span>}
+                {(s.status === "ready" || s.status === "error") && (
+                  <Button size="sm" variant="ghost" className="h-7 gap-1 ml-auto text-xs" onClick={() => backToQueue(s.id)}>
+                    <Undo2 className="h-3.5 w-3.5" /> რიგში დაბრუნება
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function round1(v: number) {
+  return Math.round(v * 10) / 10;
+}
+
+function SheetPreview({ index, sheet, urls }: { index: number; sheet: PackedSheet; urls: Record<string, string> }) {
+  const W = SHEET_WIDTH_CM * PX_PER_CM;
+  const H = Math.max(sheet.length_cm, 5) * PX_PER_CM;
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground">
+        ფურცელი {index + 1} — {sheet.placements.length} ცალი, {sheet.length_cm} სმ
+      </p>
+      <div className="relative border border-dashed border-border" style={{ width: W, height: H, background: CHECKER }}>
+        {sheet.placements.map((p: DtfPlacement, i) => {
+          const turned = p.rotation === 90 || p.rotation === 270;
+          // the image keeps its own orientation; rotate it into the placed box
+          const iw = (turned ? p.h_cm : p.w_cm) * PX_PER_CM;
+          const ih = (turned ? p.w_cm : p.h_cm) * PX_PER_CM;
+          return (
+            <div key={i} className="absolute outline outline-1 outline-primary/40"
+              style={{ left: p.x_cm * PX_PER_CM, top: p.y_cm * PX_PER_CM, width: p.w_cm * PX_PER_CM, height: p.h_cm * PX_PER_CM }}
+              title={`${p.w_cm}×${p.h_cm} სმ`}>
+              {urls[p.file_path] && (
+                <img src={urls[p.file_path]} alt="" className="absolute max-w-none"
+                  style={{
+                    width: iw, height: ih,
+                    left: (p.w_cm * PX_PER_CM - iw) / 2, top: (p.h_cm * PX_PER_CM - ih) / 2,
+                    transform: `rotate(${p.rotation}deg)`,
+                  }} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

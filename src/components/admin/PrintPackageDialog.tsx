@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Download, Sparkles } from "lucide-react";
+import { Download, Printer, Sparkles } from "lucide-react";
+import { addPackageToDtf } from "@/lib/dtf/dtf";
 import {
   aiCleanPhoto,
   autoCleanPhoto,
@@ -100,6 +101,22 @@ export default function PrintPackageDialog({ open, onOpenChange, units }: Props)
     }
   }
 
+  // Add-only (2026-12-02): same render + photo choices as the ZIP, but the
+  // print PNGs go to the admin „DTF ბეჭდვა" queue instead of a download.
+  async function sendToDtf() {
+    setBuilding("DTF რიგში იგზავნება…");
+    try {
+      const res = await addPackageToDtf(units, choices, setBuilding);
+      const parts = [res.added && `${res.added} ახალი`, res.updated && `${res.updated} განახლდა`].filter(Boolean).join(", ");
+      toast({ title: "DTF რიგში ✓", description: parts || "საბეჭდი მხარე ვერ მოიძებნა" });
+      onOpenChange(false);
+    } catch (e) {
+      toast({ title: "DTF რიგში ვერ გაიგზავნა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    } finally {
+      setBuilding(null);
+    }
+  }
+
   const option = (url: string, mode: PhotoBgMode, label: string, src: string | undefined, disabled = false) => {
     const active = choices[url]?.mode === mode;
     return (
@@ -164,6 +181,10 @@ export default function PrintPackageDialog({ open, onOpenChange, units }: Props)
         )}
         <DialogFooter className="items-center gap-2">
           {building && <span className="text-xs text-muted-foreground mr-auto">{building}</span>}
+          <Button variant="outline" onClick={sendToDtf} disabled={analyzing || !!building || aiBusy !== null} className="gap-1.5">
+            <Printer className="h-4 w-4" />
+            DTF რიგში
+          </Button>
           <Button onClick={build} disabled={analyzing || !!building || aiBusy !== null} className="gap-1.5">
             <Download className="h-4 w-4" />
             {building ? "მზადდება…" : "ჩამოტვირთვა (ZIP)"}
