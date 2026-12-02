@@ -60,3 +60,14 @@ describe("funnelBy — the admin tables", () => {
     expect(shareOfOpen({}, "enter")).toBe("");
   });
 });
+
+// LOAD DIAGNOSTICS (2026-12-02)
+import { browserFamily } from "@/lib/tour/showroomStats";
+describe("browserFamily", () => {
+  it("names the in-app browsers and the OS, nothing personal", () => {
+    expect(browserFamily("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0")).toBe("ios-ig");
+    expect(browserFamily("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/480.0]")).toBe("ios-fb");
+    expect(browserFamily("Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36")).toBe("android-chrome");
+    expect(browserFamily("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1")).toBe("ios-safari");
+  });
+});

@@ -55,7 +55,7 @@ import { dropFittingStash, FITTING_STOP, readFittingStash, restoreKeptDesign, SH
 import { writeConstructorSeed } from "@/lib/constructorSeed";
 import { tx } from "@/lib/tour/tourText";
 import { useSiteLang } from "@/hooks/useSiteLang";
-import { showroomStat, startStayClock } from "@/lib/tour/showroomStats";
+import { browserFamily, showroomStat, startStayClock } from "@/lib/tour/showroomStats";
 import { CONSTRUCTOR_URL } from "@/lib/mockupSuggestion";
 
 // The site's own sign-in / registration window; loaded only when asked for.
@@ -429,6 +429,24 @@ export default function VideoWalk() {
   }, [openRack]);
   // the showroom's own funnel (showroomStats.ts): came, came in, stayed, opened a rack
   useEffect(() => showroomStat("open"), []);
+  // LOAD DIAGNOSTICS (add-only, 2026-12-02, showroomStats.ts): opened hidden
+  // (= preloaded by the app), which browser, and when it first became visible.
+  useEffect(() => {
+    try {
+      showroomStat("vis", document.visibilityState);
+      showroomStat("ua", browserFamily(navigator.userAgent));
+      if (document.visibilityState === "visible") return;
+      const onVis = () => {
+        if (document.visibilityState !== "visible") return;
+        showroomStat("shown");
+        document.removeEventListener("visibilitychange", onVis);
+      };
+      document.addEventListener("visibilitychange", onVis);
+      return () => document.removeEventListener("visibilitychange", onVis);
+    } catch {
+      /* analytics must never break the walk */
+    }
+  }, []);
   // "enter" is a person, not a page: the first touch or key press (the door
   // opens by itself now, and robots open pages too)
   useEffect(() => {
@@ -679,6 +697,7 @@ export default function VideoWalk() {
     autoEnterRef.current = () => enter(true);
     // the browser would not play without a tap: back to the card and its button
     autoRefusedRef.current = () => {
+      showroomStat("refused");
       pendingEnterRef.current = false;
       try {
         sessionStorage.removeItem("maika.tour.intro");
@@ -706,6 +725,14 @@ export default function VideoWalk() {
   useEffect(() => {
     if (status === "ready") showroomStat("ready");
   }, [status]);
+  // LOAD DIAGNOSTICS (add-only, 2026-12-02): the ways the shop can fail to appear.
+  useEffect(() => {
+    if (status === "error") showroomStat("error", errDetail || "unknown");
+    if (status === "nowebgl") showroomStat("nowebgl");
+  }, [status, errDetail]);
+  useEffect(() => {
+    if (needsTap) showroomStat("tap");
+  }, [needsTap]);
   // after the entry tap: walk to the operators as soon as the video is ready
   // …and only once the street clip is over, so the first walk is seen
   useEffect(() => {
