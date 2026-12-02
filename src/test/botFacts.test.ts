@@ -43,6 +43,8 @@ describe("wiring", () => {
   it("faq-chat gets facts + the unknown rule, before CALLER", () => {
     expect(src).toContain("${faqKb}${stockBlock}${factsBlock}${UNKNOWN_QUESTION_RULE}\\n\\nCALLER: ${caller}");
     expect(UNKNOWN_QUESTION_RULE).toContain("```maika-unknown");
+    // owner test 2026-12-02: „ტანსაცმელს აუთოვებთ და ცელოფანში ახვევთ?" got an invented „დიახ"
+    expect(UNKNOWN_QUESTION_RULE).toContain("you do NOT know it");
   });
   it("the block is stripped before callback / logs / response, and never filed in eval mode", () => {
     expect(src).toContain("const unknownRun = extractUnknownBlocks(bankSafeTextWithUnknown);");
