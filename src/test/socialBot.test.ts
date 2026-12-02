@@ -700,3 +700,29 @@ describe("allowlist", () => {
     expect(await runAutoReply(row, deps)).toBe("not_allowlisted");
   });
 });
+
+// PRODUCT CARDS (owner 2026-12-02)
+describe("runAutoReply product cards", () => {
+  beforeEach(() => _resetTokenWarning());
+
+  it("sends the text, then one image per card", async () => {
+    const images: string[] = [];
+    const f = fakeDeps({
+      askBot: async () => "აი, ჰუდების მოდელები:\n```maika-cards\nhoodie-gildan\nhoodie-jel-standard\nbogus\n```",
+      cards: { sendImage: async (_c, _to, url) => { images.push(url); return { ok: true, messageId: `img${images.length}` }; } },
+    });
+    expect(await runAutoReply(trigger, f.deps)).toBe("reply");
+    expect(f.sent.map((s) => s.text).join("\n")).not.toContain("maika-cards");
+    expect(f.sent.map((s) => s.text).join("\n")).toContain("აი, ჰუდების მოდელები:");
+    expect(images).toEqual(["https://maika.ge/bot-cards/hoodie-gildan.jpg", "https://maika.ge/bot-cards/hoodie-jel-standard.jpg"]);
+    expect(f.records.filter((r) => r.text.startsWith("card:")).map((r) => [r.kind, r.text, r.mid])).toEqual([
+      ["sketch", "card:hoodie-gildan", "img1"], ["sketch", "card:hoodie-jel-standard", "img2"],
+    ]);
+  });
+
+  it("without the cards dep the block is just dropped", async () => {
+    const f = fakeDeps({ askBot: async () => "აი:\n```maika-cards\ncap\n```" });
+    expect(await runAutoReply(trigger, f.deps)).toBe("reply");
+    expect(f.records.some((r) => r.text.startsWith("card:"))).toBe(false);
+  });
+});
