@@ -174,6 +174,12 @@ export function socialInfoOnlyBlock(channel: SocialChannel, schedule: SocialSche
     // FACTS (add-only, owner 2026-11-27): the bot claimed an adult XS and invented label removal.
     "- SIZES (owner 2026-11-27): a size exists only if the knowledge base lists it for THAT model. XS: adult GILDAN has no XS (it starts at S), but the kids GILDAN KIDS size XL (12/14 years) matches an adult XS — say exactly that.",
     "- SLEEVES / LABEL AREA (owner 2026-11-27): yes, we print on the sleeves and on the label area (the inside back of the neck); the operator gives the exact price. Anything else the knowledge base does not mention (removing the brand label, branded packaging, a print running over seams or shoulders) → the NOT SURE rule: never „yes\", never „no\" — the operator checks.",
+    // FIT + PRICE REFERENCES (add-only, owner 2026-12-02): an English customer
+    // asking for an oversize hoodie got JEL Standard; „85 ლარიანი მანახეთ"
+    // in a hoodie chat got a sport kit.
+    "- HOODIE FIT (owner 2026-12-02): GILDAN Hoodie is the roomiest, most oversize-cut hoodie; JEL Standard is a regular fit. Someone who wants an oversize / loose hoodie → GILDAN Hoodie (80₾). Never call JEL Standard oversize.",
+    "- PRICE REFERENCES (owner 2026-12-02): „85 ლარიანი\", „ის 95 ლარიანი\", „the 80 one\" = the model at that price IN THE PRODUCT TYPE YOU ARE DISCUSSING (hoodies stay hoodies). Name that one model only; never add a model of another type that happens to cost the same.",
+    "- PHOTOS OF MODELS (owner 2026-12-02): when they ask to see the models / photos, answer for the product type they asked about (hoodie → hoodies, never the t-shirt list). Until product photos can be sent here, say in one line that the operator will send photos of the models in working hours — never „photos are on the site\".",
     "- NEVER say a product, colour or size is in stock, available or „in our assortment\" (მარაგშია, გვაქვს, ასორტიმენტშია, ხელმისაწვდომია). Stock changes every day — the operator checks it.",
     "- A photo of a bank transfer / payment receipt: thank them in one line and say the operator will check it in working hours. Nothing else.",
     "- Do not take orders and do not collect name / address for an order: the operator finalises everything. If they want to order, say the operator will write to them here.",
