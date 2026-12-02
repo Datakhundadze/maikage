@@ -660,6 +660,8 @@ function autoReplyDeps(admin: Admin): AutoReplyDeps {
       askBot(channel, key, history, schedule, { ...(opts ?? {}), adTitle: await latestAdTitle(admin, key).catch(() => null) }),
     send: graphSend,
     log,
+    // PRODUCT CARDS (add-only, owner 2026-12-02): maika-cards → card images (productCards.ts).
+    cards: { sendImage: graphSendImage },
     sketchCaveat: DM_INFO_ONLY && DM_SKETCHES,
     // SKETCH FILES (add-only, 2026-11-26): the admin inbox lists them with download buttons.
     sketchFiles: {
@@ -1227,6 +1229,7 @@ function waAutoReplyDeps(admin: Admin, phoneNumberId: string): AutoReplyDeps {
     : undefined;
   return {
     ...base,
+    cards: { sendImage },
     tokenSet: WHATSAPP_TOKEN.length > 0,
     loadSettings: async (): Promise<{ enabled: boolean; schedule: string; allowKeys?: string[] } | null> => {
       const s = await base.loadSettings();

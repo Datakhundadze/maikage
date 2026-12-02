@@ -103,6 +103,7 @@ import {
 import type { OrderDraft } from "./orderDraft.ts";
 import { runReceiptStep, type ReceiptDeps, type ReceiptRun } from "./receiptFlow.ts";
 import { receiptSourcePaths } from "./receiptCheck.ts";
+import { parseCardSlugs, sendProductCards } from "./productCards.ts";
 
 /** One sent sketch for public.social_sketch_files (add-only, 2026-11-26). */
 export interface SketchFileRow {
@@ -228,6 +229,11 @@ export interface AutoReplyDeps {
   sketchCaveat?: boolean;
   /** Add-only (2026-11-16): true → an operator reply silences the bot only within the current bot hours. */
   offPeriodTakeover?: boolean;
+  /**
+   * PRODUCT CARDS (add-only, owner 2026-12-02): a maika-cards block → one image
+   * per card after the text (productCards.ts). Absent → the block is dropped, as before.
+   */
+  cards?: { sendImage: (channel: Channel, recipientId: string, url: string) => Promise<SendResult> };
 }
 
 /** In-memory extras of the trigger row that are never stored on it. */
@@ -322,6 +328,8 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
     let kind: "reply" | "handoff" | "photo";
     let texts: string[];
     const sketches: { plan: RenderPlan; cached: Uint8Array | null }[] = [];
+    // PRODUCT CARDS (add-only, 2026-12-02): the card slugs of this reply's maika-cards block.
+    let cardSlugs: string[] = [];
     // A block of this reply got no sketch (unsupported / cap): when others do,
     // the link line still goes out once, after them.
     let owedLink = false;
@@ -440,6 +448,7 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
     } else {
       kind = "reply";
       // Parse BEFORE cleanBotReply strips the fences.
+      if (deps.cards) cardSlugs = parseCardSlugs(raw);
       if (deps.sketch) {
         // A photo already taken as a bank receipt is never placed on a product.
         const plans = planSketches(raw, photos, MAX_SKETCHES_PER_REPLY)
@@ -539,6 +548,16 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
       if (res.messageId) await deps.markSent(recordId, res.messageId);
     }
     deps.log("info", `auto-reply sent ${row.channel}: ${kind} (${sent} message${sent === 1 ? "" : "s"})`);
+    if (cardSlugs.length > 0 && deps.cards) {
+      const cards = deps.cards;
+      const n = await sendProductCards(key, row.customer_id, cardSlugs, {
+        recordSend: deps.recordSend,
+        markSent: deps.markSent,
+        sendImage: (to: string, url: string): Promise<SendResult> => cards.sendImage(row.channel, to, url),
+        log: deps.log,
+      }).catch((): number => 0);
+      deps.log("info", `product cards ${row.channel}: ${n}/${cardSlugs.length}`);
+    }
     if (capHit) {
       await deps.insertHandoff(key, HANDOFF_REASON_SKETCH_CAP);
       deps.log("info", `auto-reply handoff ${row.channel}: ${HANDOFF_REASON_SKETCH_CAP}`);
