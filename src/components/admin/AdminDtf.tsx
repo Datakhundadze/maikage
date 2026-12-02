@@ -18,14 +18,15 @@ import {
   rotatedSize,
   sendSheetsToPrint,
   signedUrls,
+  thumbPath,
   updateItem,
-  uploadToDtf,
   type DtfItem,
   type DtfPlacement,
   type DtfRotation,
   type DtfSheet,
   type PackedSheet,
 } from "@/lib/dtf/dtf";
+import DtfAddImageDialog from "@/components/admin/DtfAddImageDialog";
 
 // Admin „DTF" tab — the shop's "mini Corel" (2026-12-02).
 // Queue of print files (site orders via the print package's „DTF რიგში" button,
@@ -57,6 +58,8 @@ export default function AdminDtf() {
   const [autoRotate, setAutoRotate] = useState(true);
   const [preview, setPreview] = useState<{ sheets: PackedSheet[]; tooBig: DtfItem[] } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<File[]>([]);
+  const [pendingTotal, setPendingTotal] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -64,7 +67,13 @@ export default function AdminDtf() {
       const [q, s] = await Promise.all([listQueue(), listSheets()]);
       setItems(q);
       setSheets(s);
-      setUrls(await signedUrls(q.map((i) => i.file_path)));
+      // thumbnails first; items without one (older rows) fall back to the full file
+      const thumbs = await signedUrls(q.map((i) => thumbPath(i.file_path)));
+      const missing = q.filter((i) => !thumbs[thumbPath(i.file_path)]).map((i) => i.file_path);
+      const full = missing.length ? await signedUrls(missing) : {};
+      const map: Record<string, string> = {};
+      for (const i of q) map[i.file_path] = thumbs[thumbPath(i.file_path)] ?? full[i.file_path];
+      setUrls(map);
     } catch (e) {
       toast({ title: "DTF რიგი ვერ ჩაიტვირთა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
     } finally {
@@ -104,22 +113,14 @@ export default function AdminDtf() {
     patchLocal(it.id, { width_cm: round1(nw), height_cm: round1(nh) });
   }
 
-  async function onUpload(files: FileList | null) {
+  // picked files go through the add dialog one by one (background, size, client)
+  function onUpload(files: FileList | null) {
     if (!files?.length) return;
-    setBusy("იტვირთება…");
-    let ok = 0;
-    for (const f of Array.from(files)) {
-      try {
-        await uploadToDtf(f);
-        ok++;
-      } catch (e) {
-        toast({ title: `${f.name} ვერ აიტვირთა`, description: e instanceof Error ? e.message : String(e), variant: "destructive" });
-      }
-    }
-    setBusy(null);
+    const ok = Array.from(files).filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type));
+    if (ok.length < files.length) toast({ title: "მხოლოდ PNG / JPG / WEBP სურათები", variant: "destructive" });
+    setPending(ok);
+    setPendingTotal(ok.length);
     if (fileRef.current) fileRef.current.value = "";
-    if (ok) toast({ title: `${ok} ფაილი დაემატა რიგში ✓` });
-    load();
   }
 
   function layout() {
@@ -159,16 +160,16 @@ export default function AdminDtf() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold mr-auto">DTF — ფურცლის მომზადება</h2>
-        <input ref={fileRef} type="file" accept="image/png" multiple className="hidden" onChange={(e) => onUpload(e.target.files)} />
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden" onChange={(e) => onUpload(e.target.files)} />
         <Button variant="outline" size="sm" className="gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-          <Upload className="h-4 w-4" /> PNG ატვირთვა
+          <Upload className="h-4 w-4" /> ფაილის ატვირთვა
         </Button>
         <Button variant="ghost" size="sm" className="gap-1.5" onClick={load} disabled={loading}>
           <RefreshCw className="h-4 w-4" /> განახლება
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        საიტის შეკვეთა რიგში ემატება შეკვეთის „საბეჭდი პაკეტიდან" ღილაკით „DTF რიგში". Facebook / Instagram / WhatsApp-ის ფაილი — PNG ატვირთვით (გამჭვირვალე ფონი = თეთრი მელანი იქ არ დაიდება). ზომა სმ-შია, პროპორცია ინახება.
+        საიტის შეკვეთა რიგში ემატება შეკვეთის „საბეჭდი პაკეტიდან" ღილაკით „DTF რიგში"; Messenger / Instagram / WhatsApp-ის ფოტო — „შეტყობინებების" ჩატიდან, ფოტოს ქვეშ ღილაკით „DTF". ფლეშკიდან, ტელეფონიდან ან სხვა კომპიდან — „ფაილის ატვირთვა" (PNG / JPG; ფონის მოხსნა იქვე). ზომა სმ-შია, პროპორცია ინახება.
       </p>
 
       {/* queue */}
@@ -306,6 +307,17 @@ export default function AdminDtf() {
           </div>
         )}
       </div>
+
+      <DtfAddImageDialog
+        open={pending.length > 0}
+        onOpenChange={(o) => {
+          if (!o) setPending((p) => p.slice(1));
+        }}
+        file={pending[0] ?? null}
+        source="upload"
+        counter={pendingTotal > 1 ? `${pendingTotal - pending.length + 1} / ${pendingTotal}` : undefined}
+        onAdded={load}
+      />
     </div>
   );
 }

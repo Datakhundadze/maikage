@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
-import { ArrowLeft, Copy, Download, ImageOff, Inbox, Paperclip, Sparkles } from "lucide-react";
+import { ArrowLeft, Copy, Download, ImageOff, Inbox, Paperclip, Printer, Sparkles } from "lucide-react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,11 @@ import {
   type SocialMessageRow,
 } from "@/lib/socialInbox";
 import { HINT_MAX_CHARS, socialReplyDraft } from "@/lib/socialReplyDraft";
+
+// Add-only (2026-12-02): „DTF" under a customer's photo sends it to the admin
+// DTF print queue (dtf_items / private bucket "dtf"). It reads the stored copy
+// through its signed URL; social_messages itself is still never written.
+const DtfAddImageDialog = lazyWithRetry(() => import("@/components/admin/DtfAddImageDialog"));
 
 // READ-ONLY mirror of Facebook Messenger + Instagram DMs (public.social_messages,
 // written by the meta-webhook edge function with the service role). Admins read
@@ -175,6 +181,7 @@ export default function AdminSocialInbox() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [dtfPhoto, setDtfPhoto] = useState<{ url: string; label: string } | null>(null);
   const [thread, setThread] = useState<SocialMessageRow[]>([]);
   const [threadLoading, setThreadLoading] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
@@ -505,20 +512,31 @@ export default function AdminSocialInbox() {
                           {atts.map((a, i) =>
                             a.path && photoUrls[a.path] ? (
                               // Stored copy, signed for an hour. Click → full size.
-                              <a
-                                key={`${a.path}-${i}`}
-                                href={photoUrls[a.path]}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block"
-                              >
-                                <img
-                                  src={photoUrls[a.path]}
-                                  alt="ფოტო"
-                                  loading="lazy"
-                                  className="max-h-56 w-auto rounded-lg border border-black/10"
-                                />
-                              </a>
+                              <div key={`${a.path}-${i}`} className="space-y-1">
+                                <a href={photoUrls[a.path]} target="_blank" rel="noopener noreferrer" className="block">
+                                  <img
+                                    src={photoUrls[a.path]}
+                                    alt="ფოტო"
+                                    loading="lazy"
+                                    className="max-h-56 w-auto rounded-lg border border-black/10"
+                                  />
+                                </a>
+                                {!out && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDtfPhoto({
+                                        url: photoUrls[a.path as string],
+                                        label: `${selected.channel === "whatsapp" ? "WhatsApp" : selected.channel === "instagram" ? "Instagram" : "Messenger"} · ${shortCustomerId(selected.customerId)}`,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 rounded border border-border bg-background/70 px-1.5 py-0.5 text-[11px] hover:bg-background"
+                                    title="ამ ფოტოს DTF საბეჭდ რიგში დამატება"
+                                  >
+                                    <Printer className="h-3 w-3" /> DTF
+                                  </button>
+                                )}
+                              </div>
                             ) : (
                               <span
                                 key={`${a.type}-${i}`}
@@ -594,6 +612,17 @@ export default function AdminSocialInbox() {
         <div className={`min-w-0 ${selected ? "hidden lg:block" : ""}`}>{list}</div>
         <div className={`min-w-0 ${selected ? "" : "hidden lg:block"}`}>{threadPane}</div>
       </div>
+      {dtfPhoto && (
+        <Suspense fallback={null}>
+          <DtfAddImageDialog
+            open
+            onOpenChange={(o) => !o && setDtfPhoto(null)}
+            url={dtfPhoto.url}
+            source="social"
+            defaultLabel={dtfPhoto.label}
+          />
+        </Suspense>
+      )}
       <p className="text-[11px] text-muted-foreground">
         ნაჩვენებია ბოლო {LIST_LIMIT} შეტყობინება{filter === "all" ? "" : ` (${filter === "whatsapp" ? "WhatsApp" : filter === "messenger" ? "Messenger" : "Instagram"})`}.
       </p>

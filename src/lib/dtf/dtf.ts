@@ -162,6 +162,42 @@ async function uploadPng(path: string, png: Uint8Array) {
   if (error) throw error;
 }
 
+// ─── thumbnails (2026-12-02): the queue / layout preview loads these instead of
+// the full 300-DPI print PNG (tens of MB). Stored next to the file as
+// <name>_thumb.png; items without one fall back to the full file.
+
+export const THUMB_SIDE = 320;
+
+export function thumbPath(path: string): string {
+  return path.replace(/\.png$/i, "") + "_thumb.png";
+}
+
+async function thumbFromBlob(blob: Blob): Promise<Blob> {
+  const bmp = await createImageBitmap(blob);
+  try {
+    const s = Math.min(1, THUMB_SIDE / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * s));
+    c.height = Math.max(1, Math.round(bmp.height * s));
+    const ctx = c.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("thumb failed"))), "image/png"));
+  } finally {
+    bmp.close();
+  }
+}
+
+/** Best effort: a missing thumbnail only makes the preview slower. */
+async function uploadThumb(path: string, png: Blob) {
+  try {
+    const t = await thumbFromBlob(png);
+    await supabase.storage.from(DTF_BUCKET).upload(thumbPath(path), t, { contentType: "image/png", upsert: true });
+  } catch (e) {
+    console.warn("[dtf] thumbnail failed", e);
+  }
+}
+
 /**
  * Send an order (cart) to the DTF queue: renders every print side with the
  * SAME code and photo-background choices as the „საბეჭდი პაკეტი" (real size,
@@ -188,6 +224,7 @@ export async function addPackageToDtf(
       const sz = fitToSheet(raw.w, raw.h);
       const path = `orders/${row.id}/${side}-${Date.now()}.png`;
       await uploadPng(path, p.png);
+      await uploadThumb(path, new Blob([p.png as unknown as BlobPart], { type: "image/png" }));
       const label = [`${row.first_name ?? ""} ${row.last_name ?? ""}`.trim(), row.product, row.color, row.size]
         .filter(Boolean)
         .join(" · ");
@@ -248,6 +285,71 @@ export async function uploadToDtf(file: File, source: DtfSource = "upload"): Pro
     width_cm: sz.w,
     height_cm: sz.h,
     qty: 1,
+  });
+  if (error) throw error;
+}
+
+/** Crop fully transparent borders (alpha <= 8). Returns the same canvas when nothing to trim. */
+export function trimTransparent(c: HTMLCanvasElement): HTMLCanvasElement {
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  const { width: w, height: h } = c;
+  const px = ctx.getImageData(0, 0, w, h).data;
+  let minX = w, minY = h, maxX = -1, maxY = -1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      if (px[row + x * 4 + 3] > 8) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0 || (minX === 0 && minY === 0 && maxX === w - 1 && maxY === h - 1)) return c;
+  const out = document.createElement("canvas");
+  out.width = maxX - minX + 1;
+  out.height = maxY - minY + 1;
+  out.getContext("2d")!.drawImage(c, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+}
+
+/**
+ * Staff-prepared image (upload from a flash drive / phone / other PC, or a
+ * Messenger / Instagram / WhatsApp photo) → DTF queue at the given print width.
+ * `canvas` is the final artwork (background already handled, trimmed).
+ */
+export async function addImageToDtf(opts: {
+  canvas: HTMLCanvasElement;
+  source: DtfSource;
+  label: string;
+  widthCm: number;
+  qty: number;
+  notes?: string | null;
+}): Promise<void> {
+  const { canvas } = opts;
+  const blob = await new Promise<Blob>((res, rej) =>
+    canvas.toBlob((b) => (b ? res(b) : rej(new Error("PNG ვერ შეიქმნა"))), "image/png"),
+  );
+  if (blob.size > 100 * 1024 * 1024) throw new Error("ფაილი 100 MB-ზე დიდია");
+  const sz = fitToSheet(opts.widthCm, (opts.widthCm * canvas.height) / canvas.width);
+  const safe = (opts.label || "file").replace(/[^\w.-]+/g, "_").slice(0, 40) || "file";
+  const path = `${opts.source === "social" ? "social" : "uploads"}/${Date.now()}-${safe}.png`;
+  const { error: upErr } = await supabase.storage
+    .from(DTF_BUCKET)
+    .upload(path, blob, { contentType: "image/png", upsert: true });
+  if (upErr) throw upErr;
+  await uploadThumb(path, blob);
+  const { error } = await db.from("dtf_items").insert({
+    source: opts.source,
+    label: opts.label || null,
+    file_path: path,
+    width_px: canvas.width,
+    height_px: canvas.height,
+    width_cm: sz.w,
+    height_cm: sz.h,
+    qty: Math.max(1, Math.min(500, Math.round(opts.qty) || 1)),
+    notes: opts.notes || null,
   });
   if (error) throw error;
 }
