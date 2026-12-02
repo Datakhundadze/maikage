@@ -629,7 +629,8 @@ describe("gemini-proxy social channel", () => {
 
   it("website path in index.ts: same system turn, social block only behind the trusted channel", () => {
     // The original system turn is still built exactly as before …
-    expect(SRC).toContain("messages = [{ role: \"system\", content: `${faqKb}${stockBlock}\\n\\nCALLER: ${caller}` }, ...history];");
+    // (2026-12-02: + the owner-confirmed facts and the maika-unknown rule, botFacts.ts — both "" / constant text)
+    expect(SRC).toContain("messages = [{ role: \"system\", content: `${faqKb}${stockBlock}${factsBlock}${UNKNOWN_QUESTION_RULE}\\n\\nCALLER: ${caller}` }, ...history];");
     // … and is only rewritten inside `if (faqSocialChannel)`.
     const i = SRC.indexOf("withSocialBlock(messages[0].content");
     expect(i).toBeGreaterThan(-1);

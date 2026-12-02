@@ -5,6 +5,8 @@ import { fixBankAccounts } from "./bankAccounts.ts";
 import { sanitizeReply } from "./replySanitize.ts";
 import { guardSketchBlocks, userTurnsFromMessages } from "./blockGuard.ts";
 import { STOCK_LIVE, wantsStock, getStockBlock } from "./stockSnapshot.ts";
+// LIVE BOT FACTS + UNKNOWN QUESTIONS (add-only, owner GO 2026-12-02)
+import { extractUnknownBlocks, getFactsBlock, recordUnknownQuestions, UNKNOWN_QUESTION_RULE } from "./botFacts.ts";
 import { chargeRateLimit } from "./rateLimitCharge.ts";
 import { resolveTrustedSocialChannel, socialSchedule, withSocialBlock, type SocialChannel } from "./socialChannel.ts";
 import { billableGateApplies, resolveTrustedSocialSketch } from "./socialChannel.ts";
@@ -3185,7 +3187,11 @@ Output: one photorealistic composite photo.`;
       if ((STOCK_LIVE || (faqEvalMode && params?.stock === true)) && wantsStock(history)) {
         try { stockBlock = await getStockBlock(); } catch { stockBlock = ""; }
       }
-      messages = [{ role: "system", content: `${faqKb}${stockBlock}\n\nCALLER: ${caller}` }, ...history];
+      // LIVE BOT FACTS (add-only, 2026-12-02, botFacts.ts): owner-confirmed
+      // facts from public.bot_facts + the maika-unknown rule. Any failure → "".
+      let factsBlock = "";
+      try { factsBlock = await getFactsBlock(faqSocialChannel ? "dm" : "site"); } catch { factsBlock = ""; }
+      messages = [{ role: "system", content: `${faqKb}${stockBlock}${factsBlock}${UNKNOWN_QUESTION_RULE}\n\nCALLER: ${caller}` }, ...history];
       if (faqSocialChannel) {
         // Social DM rules, before the CALLER line. Website calls never get here.
         messages[0] = {
@@ -3320,7 +3326,8 @@ Output: one photorealistic composite photo.`;
         (draftHint ? `\n\nOperator note: ${draftHint}` : "");
       const draftModel = "google/gemini-3-flash-preview";
       const draftMessages = [
-        { role: "system", content: `${FAQ_KB}\n\n${SOCIAL_DRAFT_RULES}\n\nCALLER: guest` },
+        // LIVE BOT FACTS (add-only, 2026-12-02): owner-confirmed facts, "" on failure.
+        { role: "system", content: `${FAQ_KB}${await getFactsBlock("dm").catch(() => "")}\n\n${SOCIAL_DRAFT_RULES}\n\nCALLER: guest` },
         { role: "user", content: draftUserContent },
       ];
 
@@ -3412,7 +3419,8 @@ Output: one photorealistic composite photo.`;
           body: JSON.stringify({
             model: EMAIL_DRAFT_MODEL,
             messages: [
-              { role: "system", content: `${FAQ_KB}\n\n${EMAIL_DRAFT_RULES}` },
+              // LIVE BOT FACTS (add-only, 2026-12-02): owner-confirmed facts, "" on failure.
+              { role: "system", content: `${FAQ_KB}${await getFactsBlock("email").catch(() => "")}\n\n${EMAIL_DRAFT_RULES}` },
               { role: "user", content: edUserContent },
             ],
           }),
@@ -3626,10 +3634,26 @@ Output: one photorealistic composite photo.`;
             // garment "color" and a mockup block that can show nothing (no text,
             // no removeWhite, no image on this request). Edits only the block
             // JSON; no maika fence → unchanged. `raw` in eval mode stays textContent.
-            const bankSafeText = sanitizeReply(guardSketchBlocks(fixBankAccounts(textContent), {
+            const bankSafeTextWithUnknown = sanitizeReply(guardSketchBlocks(fixBankAccounts(textContent), {
               userTurns: userTurnsFromMessages(params.messages),
               hasImage: isAcceptableChatImage(params.image),
             }));
+            // UNKNOWN QUESTIONS (add-only, 2026-12-02, botFacts.ts): the
+            // maika-unknown block is for the owner, never the customer — always
+            // stripped; filed in the background (never in eval mode).
+            const unknownRun = extractUnknownBlocks(bankSafeTextWithUnknown);
+            const bankSafeText = unknownRun.text;
+            if (unknownRun.questions.length > 0 && !faqEvalMode) {
+              runInBackground(
+                recordUnknownQuestions(unknownRun.questions.map((q) => ({
+                  channel: faqSocialChannel ?? "site",
+                  session_id: typeof params.session_id === "string" ? params.session_id.slice(0, 200) : null,
+                  question: redactPii(q),
+                  bot_reply: redactPii(String(bankSafeText).slice(0, 1000)),
+                }))),
+                "unknown questions",
+              );
+            }
             // ── CALLBACK REQUEST (§9d, callbackRequest.ts) ─────────────────
             // The maika-callback block is a signal for the server, never text
             // for the customer: it is ALWAYS stripped here, before chat_logs
