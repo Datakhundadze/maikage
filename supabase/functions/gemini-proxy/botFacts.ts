@@ -52,6 +52,7 @@ export const UNKNOWN_QUESTION_RULE = [
   "```maika-unknown",
   "<the customer's question in one short line, in their language, without names, phone numbers or e-mails>",
   "```",
+  "If neither states it, you do NOT know it: never answer „yes\" or „no\" from general knowledge about how we work (packaging, ironing, folding, labels, materials, process steps, extra services, policies). Say „ამ დეტალს გადავამოწმებთ და დაგიზუსტებთ.\" / „We will check this detail and get back to you.\" and add the block.",
   "Do NOT add it for routine hand-offs the knowledge base already prescribes (stock / availability, an existing order's status, checking a payment receipt, an exact quote for a bulk or custom order, booking a delivery) or when you did answer.",
 ].join("\n");
 
