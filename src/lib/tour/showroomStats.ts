@@ -16,7 +16,9 @@ import { readAttribution, type AttrBlob } from "@/lib/attribution";
 import { trackEvent } from "@/lib/gtag";
 import { trackMeta } from "@/lib/metaPixel";
 
-export type ShowroomStep = "open" | "auto" | "ready" | "enter" | "stay_5" | "stay_30" | "stay_60" | "stay_180" | "rack" | "photo" | "text" | "print" | "fitting" | "order";
+export type ShowroomStep = "open" | "auto" | "ready" | "enter" | "stay_5" | "stay_30" | "stay_60" | "stay_180" | "rack" | "photo" | "text" | "print" | "fitting" | "order"
+  // LOAD DIAGNOSTICS (add-only, 2026-12-02): why ad visitors never see the shop.
+  | "vis" | "ua" | "tap" | "refused" | "error" | "nowebgl" | "shown";
 
 const SID_KEY = "maika.showroom.sid";
 const SENT_KEY = "maika.showroom.stats";
@@ -121,4 +123,16 @@ export function startStayClock(): () => void {
     if (secs > STAY_MARKS[STAY_MARKS.length - 1]) window.clearInterval(id);
   }, 1000);
   return () => window.clearInterval(id);
+}
+
+/**
+ * LOAD DIAGNOSTICS (add-only, 2026-12-02). Meta ad visitors: 290 of 336 sessions
+ * reached "auto" and nothing after it (no "ready", no 5 s, no touch). Is the
+ * page preloaded by the in-app browser (hidden), refused autoplay, erroring, or
+ * do people simply leave? Browser family only — no personal data.
+ */
+export function browserFamily(ua: string): string {
+  const os = /iphone|ipad|ipod/i.test(ua) ? "ios" : /android/i.test(ua) ? "android" : "desktop";
+  const app = /instagram/i.test(ua) ? "ig" : /FBAN|FBAV|FB_IAB|FBIOS/i.test(ua) ? "fb" : /CriOS|Chrome/i.test(ua) ? "chrome" : /Safari/i.test(ua) ? "safari" : "other";
+  return `${os}-${app}`;
 }
