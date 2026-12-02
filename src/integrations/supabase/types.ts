@@ -141,6 +141,79 @@ export type Database = {
         }
         Relationships: []
       }
+      bot_facts: {
+        Row: {
+          active: boolean
+          created_at: string
+          fact: string
+          id: string
+          note: string | null
+          scope: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          fact: string
+          id?: string
+          note?: string | null
+          scope?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          fact?: string
+          id?: string
+          note?: string | null
+          scope?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      bot_unknown_questions: {
+        Row: {
+          bot_reply: string | null
+          channel: string
+          created_at: string
+          fact_id: string | null
+          id: string
+          question: string
+          session_id: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          bot_reply?: string | null
+          channel: string
+          created_at?: string
+          fact_id?: string | null
+          id?: string
+          question: string
+          session_id?: string | null
+          status?: string
+        }
+        Update: {
+          bot_reply?: string | null
+          channel?: string
+          created_at?: string
+          fact_id?: string | null
+          id?: string
+          question?: string
+          session_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_unknown_questions_fact_id_fkey"
+            columns: ["fact_id"]
+            isOneToOne: false
+            referencedRelation: "bot_facts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       callback_requests: {
         Row: {
           created_at: string
@@ -509,6 +582,168 @@ export type Database = {
           transparent_image_path?: string | null
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      dtf_agent_keys: {
+        Row: {
+          created_at: string
+          id: string
+          key_sha256: string
+          label: string
+          last_used_at: string | null
+          revoked: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          key_sha256: string
+          label: string
+          last_used_at?: string | null
+          revoked?: boolean
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          key_sha256?: string
+          label?: string
+          last_used_at?: string | null
+          revoked?: boolean
+        }
+        Relationships: []
+      }
+      dtf_items: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          file_path: string
+          height_cm: number
+          height_px: number | null
+          id: string
+          label: string | null
+          notes: string | null
+          order_id: string | null
+          qty: number
+          rotation: number
+          sheet_id: string | null
+          side: string | null
+          source: string
+          status: string
+          updated_at: string
+          width_cm: number
+          width_px: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          file_path: string
+          height_cm: number
+          height_px?: number | null
+          id?: string
+          label?: string | null
+          notes?: string | null
+          order_id?: string | null
+          qty?: number
+          rotation?: number
+          sheet_id?: string | null
+          side?: string | null
+          source: string
+          status?: string
+          updated_at?: string
+          width_cm: number
+          width_px?: number | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          file_path?: string
+          height_cm?: number
+          height_px?: number | null
+          id?: string
+          label?: string | null
+          notes?: string | null
+          order_id?: string | null
+          qty?: number
+          rotation?: number
+          sheet_id?: string | null
+          side?: string | null
+          source?: string
+          status?: string
+          updated_at?: string
+          width_cm?: number
+          width_px?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dtf_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dtf_items_sheet_id_fkey"
+            columns: ["sheet_id"]
+            isOneToOne: false
+            referencedRelation: "dtf_sheets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dtf_sheets: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          error: string | null
+          gap_mm: number
+          id: string
+          layout: NonNullable<Json>
+          length_cm: number
+          name: string | null
+          output_format: string
+          output_name: string | null
+          processed_at: string | null
+          sent_at: string | null
+          status: string
+          updated_at: string
+          width_cm: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          gap_mm?: number
+          id?: string
+          layout?: NonNullable<Json>
+          length_cm?: number
+          name?: string | null
+          output_format?: string
+          output_name?: string | null
+          processed_at?: string | null
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+          width_cm?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          gap_mm?: number
+          id?: string
+          layout?: NonNullable<Json>
+          length_cm?: number
+          name?: string | null
+          output_format?: string
+          output_name?: string | null
+          processed_at?: string | null
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+          width_cm?: number
         }
         Relationships: []
       }
