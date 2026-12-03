@@ -2245,6 +2245,17 @@ export default function VideoWalk() {
         <div
           className={`absolute inset-0 z-[58] bg-black transition-opacity duration-500 ${intro === "fading" ? "pointer-events-none opacity-0" : "opacity-100"}`}
         >
+          {/* 2026-12-03: the street door from the first frame of the intro clip, so the
+              screen is never black while the clip loads (ad visitors left within 5 s). */}
+          {introSrc && (
+            <img
+              src={introSrc.replace(/\.mp4$/, "-poster.webp")}
+              alt=""
+              aria-hidden
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          )}
           <video
             src={introSrc}
             autoPlay
@@ -2261,7 +2272,7 @@ export default function VideoWalk() {
               if (t >= times.walkAt) setIntroWalk(true);
               if (t >= times.cutAt) endIntro();
             }}
-            className="h-full w-full object-cover"
+            className="relative h-full w-full object-cover"
             aria-label={tx(lang, "შესვლა maika.ge შოურუმში ქუჩიდან")}
           />
           <button
