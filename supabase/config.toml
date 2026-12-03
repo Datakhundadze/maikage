@@ -71,3 +71,6 @@ verify_jwt = true
 # keys and allows only maika@maika.ge. Returns draft text; never sends mail.
 [functions.email-bot]
 verify_jwt = false
+
+[functions.dtf-agent]
+verify_jwt = false
