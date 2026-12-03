@@ -1078,6 +1078,37 @@ export type Database = {
         }
         Relationships: []
       }
+      newsletter_recipients: {
+        Row: {
+          campaign: string
+          created_at: string
+          email: string
+          error: string | null
+          sent_at: string | null
+          source: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign: string
+          created_at?: string
+          email: string
+          error?: string | null
+          sent_at?: string | null
+          source?: string | null
+          status?: string
+        }
+        Update: {
+          campaign?: string
+          created_at?: string
+          email?: string
+          error?: string | null
+          sent_at?: string | null
+          source?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       order_attribution: {
         Row: {
           cart_id: string | null

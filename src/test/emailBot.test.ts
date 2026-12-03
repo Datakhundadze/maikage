@@ -8,7 +8,7 @@ import {
   EMAIL_DRAFT_RULES,
   EMAIL_SIGNATURE,
 } from "../../supabase/functions/gemini-proxy/emailDraft";
-import { botRequestFrom, composeBody } from "../../supabase/functions/email-bot/emailBot";
+import { botRequestFrom, composeBody, newsletterRequestFrom } from "../../supabase/functions/email-bot/emailBot";
 
 describe("email-reply-draft trust", () => {
   it("accepts only the service-role bearer", () => {
@@ -99,5 +99,22 @@ describe("email-bot unsubscribed list (2026-12-03)", () => {
     expect(check).toBeGreaterThan(0);
     expect(branch).toBeGreaterThan(check);
     expect(src).toContain('.from("email_unsubscribes").select("email")');
+  });
+});
+
+describe("email-bot newsletter queue requests (2026-12-03)", () => {
+  it("parses next with a clamped limit", () => {
+    expect(newsletterRequestFrom({ action: "newsletter_next", campaign: "ny-2027", limit: 500 })).toEqual({ kind: "next", campaign: "ny-2027", limit: 100 });
+    expect(newsletterRequestFrom({ action: "newsletter_next", campaign: "ny-2027" })).toEqual({ kind: "next", campaign: "ny-2027", limit: 50 });
+  });
+  it("parses mark results", () => {
+    expect(newsletterRequestFrom({ action: "newsletter_mark", campaign: "ny-2027", results: [{ email: "a@b.ge", ok: true }, { email: "c@d.com", ok: false, error: "x" }] }))
+      .toEqual({ kind: "mark", campaign: "ny-2027", results: [{ email: "a@b.ge", ok: true, error: null }, { email: "c@d.com", ok: false, error: "x" }] });
+  });
+  it("rejects bad input and leaves bot requests alone", () => {
+    expect(newsletterRequestFrom({ action: "newsletter_next", campaign: "NY 2027" })).toBeNull();
+    expect(newsletterRequestFrom({ action: "newsletter_mark", campaign: "ny-2027", results: [{ email: "nope", ok: true }] })).toBeNull();
+    expect(newsletterRequestFrom({ action: "newsletter_mark", campaign: "ny-2027", results: [] })).toBeNull();
+    expect(newsletterRequestFrom({ thread_id: "t", messages: [] })).toBeNull();
   });
 });
