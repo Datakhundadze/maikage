@@ -88,3 +88,16 @@ describe("rules + body", () => {
     expect(r.images).toEqual(["data:image/png;base64,AAAA"]);
   });
 });
+
+describe("email-bot unsubscribed list (2026-12-03)", () => {
+  it("serves the unsubscribed addresses only after the Google identity check", async () => {
+    const { readFileSync } = await import("node:fs");
+    const path = await import("node:path");
+    const src = readFileSync(path.resolve(__dirname, "../../supabase/functions/email-bot/index.ts"), "utf8");
+    const check = src.indexOf('if (!(await callerOk(req.headers.get("Authorization"))))');
+    const branch = src.indexOf('action === "unsubscribed"');
+    expect(check).toBeGreaterThan(0);
+    expect(branch).toBeGreaterThan(check);
+    expect(src).toContain('.from("email_unsubscribes").select("email")');
+  });
+});

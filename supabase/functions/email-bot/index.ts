@@ -47,6 +47,15 @@ serve(async (req) => {
 
   let body: unknown;
   try { body = await req.json(); } catch { return json(400, { error: "Bad JSON" }); }
+  // NEWSLETTER (add-only, 2026-12-03): the New Year mailing script (same Google
+  // account, same identity check) asks for the unsubscribed addresses before every
+  // batch, so an address from maika.ge/unsubscribe is skipped from the next batch on.
+  if ((body as { action?: unknown } | null)?.action === "unsubscribed") {
+    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+    const { data, error } = await admin.from("email_unsubscribes").select("email").limit(10000);
+    if (error) return json(500, { error: "Read failed" });
+    return json(200, { emails: (data ?? []).map((r: { email: string }) => r.email) });
+  }
   const bot = botRequestFrom(body);
   if (!bot) return json(400, { error: "Bad request" });
 
