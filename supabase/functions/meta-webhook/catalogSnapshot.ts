@@ -54,7 +54,7 @@ export const COLORS: { name: string; hex: string }[] = [
   {"name":"Blue","hex":"#2563EB"},
   {"name":"Standard Blue","hex":"#4169E1"},
   {"name":"Electric Blue","hex":"#0066FF"},
-  {"name":"Dark Navy","hex":"#0A1128"},
+  {"name":"Dark Navy","hex":"#1A2650"},
   {"name":"Purple","hex":"#800080"},
   {"name":"Khaki","hex":"#C3B091"},
   {"name":"Brown","hex":"#654321"},

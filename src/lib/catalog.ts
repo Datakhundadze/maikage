@@ -218,7 +218,9 @@ export const COLORS: { name: ProductColor; hex: string }[] = [
   { name: "Blue", hex: "#2563EB" },
   { name: "Standard Blue", hex: "#4169E1" },
   { name: "Electric Blue", hex: "#0066FF" },
-  { name: "Dark Navy", hex: "#0A1128" },
+  // Owner 2026-12-03: was #0A1128 — on a tinted mockup it read as black and got
+  // mixed up at the press; lifted to a dark but clearly blue navy.
+  { name: "Dark Navy", hex: "#1A2650" },
   { name: "Purple", hex: "#800080" },
   { name: "Khaki", hex: "#C3B091" },
   { name: "Brown", hex: "#654321" },
