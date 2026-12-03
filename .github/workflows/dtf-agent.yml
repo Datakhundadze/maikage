@@ -1,0 +1,34 @@
+# Builds the Windows program for the shop's DTF printing PC (tools/dtf-agent).
+# Manual (Actions → "DTF agent (Windows exe)" → Run) or on changes in tools/dtf-agent.
+name: DTF agent (Windows exe)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tools/dtf-agent/**", ".github/workflows/dtf-agent.yml"]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install numpy scipy pillow requests pyinstaller
+      - name: Build
+        working-directory: tools/dtf-agent
+        run: >
+          pyinstaller --onefile --console --name maika-dtf-agent
+          --add-data "sRGB.icc;." --add-data "USWebCoatedSWOP.icc;." --add-data "bluenoise_160x64.npy;."
+          agent.py
+      - name: Smoke test (imports + data files)
+        working-directory: tools/dtf-agent
+        shell: bash
+        run: |
+          ./dist/maika-dtf-agent.exe 2>&1 | tee out.txt || true
+          grep -q "dtf_agent.ini not found" out.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maika-dtf-agent
+          path: tools/dtf-agent/dist/maika-dtf-agent.exe

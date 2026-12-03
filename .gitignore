@@ -23,3 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 supabase/.temp/
+tools/dtf-agent/dtf_agent.ini
+tools/dtf-agent/build/
+tools/dtf-agent/dist/
+tools/dtf-agent/*.spec
