@@ -17,7 +17,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "https://esm.sh/jose@5.9.6";
-import { botRequestFrom, composeBody, ALLOWED_SENDER } from "./emailBot.ts";
+import { botRequestFrom, composeBody, ALLOWED_SENDER, newsletterRequestFrom } from "./emailBot.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -55,6 +55,40 @@ serve(async (req) => {
     const { data, error } = await admin.from("email_unsubscribes").select("email").limit(10000);
     if (error) return json(500, { error: "Read failed" });
     return json(200, { emails: (data ?? []).map((r: { email: string }) => r.email) });
+  }
+  // NEWSLETTER queue (add-only, 2026-12-03): the recipient list lives in
+  // public.newsletter_recipients, not in the script. "newsletter_next" hands out
+  // the next pending addresses (unsubscribed ones are marked skipped first);
+  // "newsletter_mark" records what the script sent.
+  const nl = newsletterRequestFrom(body);
+  if (nl) {
+    const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+    if (nl.kind === "mark") {
+      for (const r of nl.results) {
+        const { error } = await admin.from("newsletter_recipients")
+          .update({ status: r.ok ? "sent" : "failed", sent_at: new Date().toISOString(), error: r.ok ? null : r.error })
+          .eq("campaign", nl.campaign).eq("email", r.email).eq("status", "pending");
+        if (error) return json(500, { error: "Mark failed" });
+      }
+      return json(200, { ok: true });
+    }
+    const { data: rows, error } = await admin.from("newsletter_recipients").select("email")
+      .eq("campaign", nl.campaign).eq("status", "pending").order("email").limit(nl.limit);
+    if (error) return json(500, { error: "Read failed" });
+    const emails = (rows ?? []).map((r: { email: string }) => r.email);
+    let skipped: string[] = [];
+    if (emails.length) {
+      const { data: un, error: uerr } = await admin.from("email_unsubscribes").select("email")
+        .in("email", emails.map((e) => e.toLowerCase()));
+      if (uerr) return json(500, { error: "Read failed" });
+      const off = new Set((un ?? []).map((r: { email: string }) => r.email.toLowerCase()));
+      skipped = emails.filter((e) => off.has(e.toLowerCase()));
+      if (skipped.length) {
+        await admin.from("newsletter_recipients").update({ status: "skipped", error: "unsubscribed" })
+          .eq("campaign", nl.campaign).in("email", skipped);
+      }
+    }
+    return json(200, { emails: emails.filter((e) => !skipped.includes(e)), skipped: skipped.length });
   }
   const bot = botRequestFrom(body);
   if (!bot) return json(400, { error: "Bad request" });
