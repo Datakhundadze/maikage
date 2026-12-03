@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
     paths: ["tools/dtf-agent/**", ".github/workflows/dtf-agent.yml"]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -32,3 +34,16 @@ jobs:
         with:
           name: maika-dtf-agent
           path: tools/dtf-agent/dist/maika-dtf-agent.exe
+      # The exe is also pushed to the orphan branch `dtf-agent-bin` (one commit,
+      # force-pushed) so it can be fetched with plain git.
+      - name: Publish to branch dtf-agent-bin
+        shell: bash
+        run: |
+          mkdir bin && cp tools/dtf-agent/dist/maika-dtf-agent.exe bin/
+          cd bin
+          git init -q -b dtf-agent-bin
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add maika-dtf-agent.exe
+          git commit -q -m "maika-dtf-agent.exe from ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" dtf-agent-bin
