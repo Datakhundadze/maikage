@@ -518,13 +518,22 @@ async function findOrCreateBotLabel(): Promise<string | null> {
   if (!list.ok) botLabelError = graphErr("list", list.status, list.data);
   botLabelId = list.ok ? labelIdFrom(list.data, BOT_LABEL_NAME) : null;
   if (botLabelId) return botLabelId;
-  const res = await fetch(`https://graph.facebook.com/v21.0/${MAIKA_PAGE_ID}/custom_labels`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${await pageToken()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ page_label_name: BOT_LABEL_NAME }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  const made = await res.json().catch(() => null) as { id?: unknown } | null;
+  const create = async () => {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${MAIKA_PAGE_ID}/custom_labels`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await pageToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ page_label_name: BOT_LABEL_NAME }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return { r, body: await r.json().catch(() => null) as { id?: unknown; error?: { code?: unknown } } | null };
+  };
+  let { r: res, body: made } = await create();
+  // 2026-12-03 (add-only): the first real failure was „create HTTP 400 2 Service
+  // temporarily unavailable" — Graph's transient codes 1/2 get one retry after 3 s.
+  if (!res.ok && (made?.error?.code === 1 || made?.error?.code === 2)) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    ({ r: res, body: made } = await create());
+  }
   if (!res.ok || typeof made?.id !== "string") {
     log("warn", `bot label create failed (HTTP ${res.status})`);
     botLabelError = graphErr("create", res.status, made);

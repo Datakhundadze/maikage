@@ -70,3 +70,10 @@ describe("product cards", () => {
     expect(idx).toContain("cards: { sendImage: graphSendImage }");
   });
 });
+
+describe("bot label create retry (2026-12-03)", () => {
+  it("retries Graph's transient codes 1/2 once", () => {
+    const idx = readFileSync(path.resolve(__dirname, "../../supabase/functions/meta-webhook/index.ts"), "utf8");
+    expect(idx).toContain("if (!res.ok && (made?.error?.code === 1 || made?.error?.code === 2)) {");
+  });
+});
