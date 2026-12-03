@@ -188,6 +188,8 @@ import RackSheet from "./RackSheet";
 // nothing sits in the bottom-right corner.
 
 const DEG = Math.PI / 180;
+/** The hall photo shown while the walk video loads (also the home-page card). */
+const LOADING_PHOTO = "/tour/home-card.webp";
 const SOUND_KEY = "maika.showroom.sound";
 
 /** iPhone / iPad Safari: no video download before a tap, so ask for the tap right away. */
@@ -2275,6 +2277,16 @@ export default function VideoWalk() {
 
       {entered && status === "loading" && (
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#101010] text-white">
+          {/* 2026-12-03 (David GO): the hall photo from the first second instead of a black
+              screen — ad visitors (Android Facebook) left within 5 s of a black loading screen. */}
+          <img
+            src={LOADING_PHOTO}
+            alt=""
+            aria-hidden
+            decoding="async"
+            className="absolute inset-0 -z-10 h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-b from-black/10 via-black/35 to-black/70" aria-hidden />
           {/* iPhone: nothing loads before the tap, so no bar until then */}
           {!needsTap && (
             <>
@@ -2295,7 +2307,8 @@ export default function VideoWalk() {
             <button
               type="button"
               onClick={() => startRef.current()}
-              className="pointer-events-auto mt-2 rounded-full bg-amber-400 px-6 py-3 text-sm font-semibold text-black shadow-lg transition-colors hover:bg-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              // 2026-12-03: big and central over the photo — iPhone ad visitors never tapped the small one
+              className="pointer-events-auto mt-2 rounded-full bg-amber-400 px-10 py-4 text-lg font-bold text-black shadow-[0_10px_30px_-8px_rgba(251,191,36,.7)] transition-transform hover:bg-amber-300 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               {tx(lang, "შესვლა შოურუმში")}
             </button>
