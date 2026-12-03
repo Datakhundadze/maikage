@@ -33,6 +33,7 @@ import {
 import OrderReceipt from "@/components/admin/OrderReceipt";
 // Print package (PDF job sheet + print PNGs) — add-only, browser-side.
 import PrintPackageDialog from "@/components/admin/PrintPackageDialog";
+import BlankSideCard from "@/components/admin/BlankSideCard";
 import type { PackageUnit } from "@/lib/printPackage/buildPrintPackage";
 
 // Display widths. Generous on purpose — a soft thumbnail is a worse bug than
@@ -914,6 +915,9 @@ export default function AdminOrders() {
                               )}
                               {unit.front_mockup_url || unit.back_mockup_url ? (
                                 <div className="flex gap-4 flex-wrap">
+                                  {!unit.front_mockup_url && (
+                                    <BlankSideCard product={unit.product} subProduct={unit.sub_product} color={unit.color} side="front" />
+                                  )}
                                   {unit.front_mockup_url && (
                                     <div className="space-y-1.5">
                                       <p className="text-xs text-muted-foreground">წინა მხარე</p>
@@ -937,6 +941,9 @@ export default function AdminOrders() {
                                         <Download className="h-3 w-3" /> ჩამოტვირთვა
                                       </Button>
                                     </div>
+                                  )}
+                                  {!unit.back_mockup_url && (
+                                    <BlankSideCard product={unit.product} subProduct={unit.sub_product} color={unit.color} side="back" />
                                   )}
                                 </div>
                               ) : (

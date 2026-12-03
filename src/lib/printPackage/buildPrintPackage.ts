@@ -15,6 +15,7 @@ import { getDesignStateTexts, isDesignState } from "@/lib/designState";
 import { compositePrintFileFromDesignState } from "@/lib/designCompositor";
 import { supabase } from "@/integrations/supabase/client";
 import { COLORS } from "@/lib/catalog";
+import { blankGarmentUrl, missingMockupSide } from "@/lib/blankGarment";
 import { removeSolidBackground } from "./solidBackground";
 import { hasPhysicalSizeRule, isKidsGarment, physicalSizeForItem, PRINT_DPI, type PhysicalSize } from "./printSize";
 import { setPngDpi } from "./pngDpi";
@@ -431,9 +432,13 @@ async function drawSheetPage(head: PackageOrderRow, contact: SheetContact, su: S
   y += 72;
 
   // Sketch (mockups)
+  // Owner 2026-12-03: a one-sided print also shows the OTHER side, blank, so
+  // front and back can't be mixed up at the press (blankGarment.ts).
+  const blankSide = missingMockupSide(row.front_mockup_url, row.back_mockup_url);
+  const blankUrl = blankSide ? await blankGarmentUrl(row.product, row.sub_product, row.color, blankSide) : null;
   const mockups = ([
-    ["front", row.front_mockup_url],
-    ["back", row.back_mockup_url],
+    ["front", blankSide === "front" ? blankUrl : row.front_mockup_url],
+    ["back", blankSide === "back" ? blankUrl : row.back_mockup_url],
   ] as const).filter(([, u]) => !!u);
   if (mockups.length) {
     const gap = 40;
@@ -450,10 +455,11 @@ async function drawSheetPage(head: PackageOrderRow, contact: SheetContact, su: S
         ctx.fillStyle = "#f2f2f2";
         ctx.fillRect(x, y, boxW, boxH);
       }
-      ctx.fillStyle = "#555555";
-      ctx.font = `30px ${FONT}`;
+      const isBlank = side === blankSide;
+      ctx.fillStyle = isBlank ? "#b45309" : "#555555";
+      ctx.font = isBlank ? `bold 30px ${FONT}` : `30px ${FONT}`;
       ctx.textAlign = "center";
-      ctx.fillText(`${SIDE_LABEL[side]} მხარე`, x + boxW / 2, y + boxH + 10);
+      ctx.fillText(isBlank ? `${SIDE_LABEL[side]} მხარე — ცარიელი, პრინტის გარეშე` : `${SIDE_LABEL[side]} მხარე`, x + boxW / 2, y + boxH + 10);
       ctx.textAlign = "left";
       x += boxW + gap;
     }
