@@ -105,8 +105,9 @@ export default function DtfSheetEditor({ index, sheet, urls, items, gapMm, onCha
       update(d.i, { x_cm: round1(x), y_cm: round1(y) });
     } else {
       const k = o.h_cm / o.w_cm;
-      // follow whichever edge moved more, keep proportions, stay on the sheet
-      let w = Math.max(dx, dy / k) + o.w_cm;
+      // project the pointer movement on the box diagonal → one scale factor (grow or shrink)
+      const f = 1 + (dx * o.w_cm + dy * o.h_cm) / (o.w_cm * o.w_cm + o.h_cm * o.h_cm);
+      let w = o.w_cm * f;
       w = Math.max(1, Math.min(w, SHEET_WIDTH_CM - o.x_cm, (SHEET_MAX_LENGTH_CM - o.y_cm) / k));
       update(d.i, { w_cm: round1(w), h_cm: round1(w * k) });
     }
