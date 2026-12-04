@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RotateCw, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { Lock, RotateCw, Trash2, Unlock, ZoomIn, ZoomOut } from "lucide-react";
 import {
   MIN_GOOD_DPI,
   SHEET_MAX_LENGTH_CM,
@@ -13,8 +13,9 @@ import {
 } from "@/lib/dtf/dtf";
 
 // „მინი ქორელი" sheet editor (2026-12-04): after „ჩალაგება" every copy on the
-// 28 cm sheet can be dragged, resized from the corner (proportions kept),
-// rotated 90°, removed, or typed in exactly (x / y / width in cm). Arrow keys
+// fixed 28 × 100 cm board can be dragged, resized (corner = proportional,
+// right / bottom edge = stretch one side only), rotated 90°, removed, or typed
+// in exactly (x / y / width / height in cm, proportion lock). Arrow keys
 // nudge the selected copy by 1 mm (Shift = 1 cm). Overlaps, copies that leave
 // the sheet and low print resolution are outlined in red. The sheet length
 // follows the lowest copy. Only this sheet's layout changes — the queue item
@@ -39,10 +40,12 @@ interface Props {
   onBlockingChange?: (n: number) => void;
 }
 
-type Drag = { kind: "move" | "resize"; i: number; sx: number; sy: number; orig: DtfPlacement } | null;
+type DragKind = "move" | "resize" | "resizeW" | "resizeH";
+type Drag = { kind: DragKind; i: number; sx: number; sy: number; orig: DtfPlacement } | null;
 
 export default function DtfSheetEditor({ index, sheet, urls, items, gapMm, onChange, onBlockingChange }: Props) {
-  const [scale, setScale] = useState(14); // px per cm
+  const [scale, setScale] = useState(7); // px per cm — the whole 1 m board fits on screen
+  const [lock, setLock] = useState(true);
   const [sel, setSel] = useState<number | null>(null);
   const drag = useRef<Drag>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -72,8 +75,10 @@ export default function DtfSheetEditor({ index, sheet, urls, items, gapMm, onCha
       const it = items[a.item_id];
       if (it?.width_px) {
         const turned = a.rotation === 90 || a.rotation === 270;
-        const srcW = turned ? a.h_cm : a.w_cm; // image width before rotation
-        const dpi = it.width_px / (srcW / 2.54);
+        const srcW = turned ? a.h_cm : a.w_cm; // image size before rotation
+        const srcH = turned ? a.w_cm : a.h_cm;
+        const dpiW = it.width_px / (srcW / 2.54);
+        const dpi = it.height_px ? Math.min(dpiW, it.height_px / (srcH / 2.54)) : dpiW;
         if (dpi < MIN_GOOD_DPI) out[i] = `${Math.round(dpi)} DPI — ბუნდოვანი იქნება`;
       }
     });
@@ -86,7 +91,7 @@ export default function DtfSheetEditor({ index, sheet, urls, items, gapMm, onCha
     onBlockingChange?.(blocking);
   }, [blocking, onBlockingChange]);
 
-  function onPointerDown(e: React.PointerEvent, i: number, kind: "move" | "resize") {
+  function onPointerDown(e: React.PointerEvent, i: number, kind: DragKind) {
     e.preventDefault();
     e.stopPropagation();
     setSel(i);
@@ -103,6 +108,12 @@ export default function DtfSheetEditor({ index, sheet, urls, items, gapMm, onCha
       const x = Math.min(Math.max(0, snap(o.x_cm + dx)), Math.max(0, SHEET_WIDTH_CM - o.w_cm));
       const y = Math.min(Math.max(0, snap(o.y_cm + dy)), Math.max(0, SHEET_MAX_LENGTH_CM - o.h_cm));
       update(d.i, { x_cm: round1(x), y_cm: round1(y) });
+    } else if (d.kind === "resizeW") {
+      const w = Math.max(0.5, Math.min(o.w_cm + dx, SHEET_WIDTH_CM - o.x_cm));
+      update(d.i, { w_cm: round1(w) });
+    } else if (d.kind === "resizeH") {
+      const h = Math.max(0.5, Math.min(o.h_cm + dy, SHEET_MAX_LENGTH_CM - o.y_cm));
+      update(d.i, { h_cm: round1(h) });
     } else {
       const k = o.h_cm / o.w_cm;
       // project the pointer movement on the box diagonal → one scale factor (grow or shrink)
@@ -155,7 +166,7 @@ export default function DtfSheetEditor({ index, sheet, urls, items, gapMm, onCha
   }
 
   const W = SHEET_WIDTH_CM * scale;
-  const H = Math.max(sheet.length_cm + 3, 8) * scale; // a little free film below for dragging
+  const H = SHEET_MAX_LENGTH_CM * scale; // fixed 1 m board — it never grows or jumps while dragging
   const s = sel != null ? P[sel] : null;
   const label = (p: DtfPlacement) => items[p.item_id]?.label || "—";
   const nProblems = Object.keys(problems).length;
@@ -216,11 +227,23 @@ export default function DtfSheetEditor({ index, sheet, urls, items, gapMm, onCha
                 />
               )}
               {isSel && (
-                <div
-                  className="absolute -right-1.5 -bottom-1.5 h-3 w-3 rounded-sm bg-primary border border-background cursor-nwse-resize"
-                  onPointerDown={(e) => onPointerDown(e, i, "resize")}
-                  title="ზომა (პროპორციით)"
-                />
+                <>
+                  <div
+                    className="absolute top-1/2 -right-1.5 -mt-2.5 h-5 w-2 rounded-sm bg-primary border border-background cursor-ew-resize"
+                    onPointerDown={(e) => onPointerDown(e, i, "resizeW")}
+                    title="მხოლოდ სიგანე (გაწელვა)"
+                  />
+                  <div
+                    className="absolute left-1/2 -bottom-1.5 -ml-2.5 h-2 w-5 rounded-sm bg-primary border border-background cursor-ns-resize"
+                    onPointerDown={(e) => onPointerDown(e, i, "resizeH")}
+                    title="მხოლოდ სიმაღლე (გაწელვა)"
+                  />
+                  <div
+                    className="absolute -right-1.5 -bottom-1.5 h-3 w-3 rounded-sm bg-primary border border-background cursor-nwse-resize"
+                    onPointerDown={(e) => onPointerDown(e, i, "resize")}
+                    title="ზომა (პროპორციით)"
+                  />
+                </>
               )}
             </div>
           );
@@ -245,11 +268,26 @@ export default function DtfSheetEditor({ index, sheet, urls, items, gapMm, onCha
             <Input type="number" step="0.5" className="h-8 w-20" value={s.w_cm}
               onChange={(e) => {
                 const k = s.h_cm / s.w_cm;
-                const w = Math.max(1, Math.min(SHEET_WIDTH_CM - s.x_cm, Number(e.target.value) || 1));
-                update(sel, { w_cm: round1(w), h_cm: round1(w * k) });
+                const w = Math.max(0.5, Math.min(SHEET_WIDTH_CM - s.x_cm, Number(e.target.value) || 0.5));
+                update(sel, lock ? { w_cm: round1(w), h_cm: round1(w * k) } : { w_cm: round1(w) });
               }} />
           </label>
-          <span className="pb-2 text-muted-foreground">× {s.h_cm} სმ</span>
+          <Button size="icon" variant={lock ? "secondary" : "outline"} className="h-8 w-8" onClick={() => setLock((v) => !v)}
+            title={lock ? "პროპორცია ჩაკეტილია — დააჭირე, რომ სიგანე და სიმაღლე ცალ-ცალკე შეცვალო" : "პროპორცია თავისუფალია"}>
+            {lock ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+          </Button>
+          <label className="space-y-0.5">
+            <span>სიმაღლე, სმ</span>
+            <Input type="number" step="0.5" className="h-8 w-20" value={s.h_cm}
+              onChange={(e) => {
+                const k = s.w_cm / s.h_cm;
+                const h = Math.max(0.5, Math.min(SHEET_MAX_LENGTH_CM - s.y_cm, Number(e.target.value) || 0.5));
+                if (lock) {
+                  const w = Math.min(h * k, SHEET_WIDTH_CM - s.x_cm);
+                  update(sel, { w_cm: round1(w), h_cm: round1(w / k) });
+                } else update(sel, { h_cm: round1(h) });
+              }} />
+          </label>
           <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => rotate(sel)}>
             <RotateCw className="h-3.5 w-3.5" /> 90°
           </Button>
@@ -260,7 +298,7 @@ export default function DtfSheetEditor({ index, sheet, urls, items, gapMm, onCha
         </div>
       ) : (
         <p className="text-[11px] text-muted-foreground" style={{ maxWidth: W }}>
-          დააჭირე ნახატს: გადაიტანე მაუსით, ზომა — კუთხის კვადრატით, ისრები = 1 მმ (Shift = 1 სმ), Delete = ამოღება.
+          დააჭირე ნახატს: გადაიტანე მაუსით · კუთხის კვადრატი = ზომა პროპორციით · მარჯვენა / ქვედა ზოლი = მხოლოდ სიგანე / სიმაღლე · ისრები = 1 მმ (Shift = 1 სმ) · Delete = ამოღება.
         </p>
       )}
     </div>
