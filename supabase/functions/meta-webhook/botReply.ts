@@ -423,6 +423,8 @@ export interface DecideInput {
   offPeriodTakeover?: boolean;
   /** Add-only (2026-11-20): 24 h of outbound rows + bot sends → operator conversations get one closing note. */
   operatorClosing?: { outRows: OutRow[]; botSends: BotSendRecord[] };
+  /** QUICK REPLIES test chats (add-only, 2026-12-04): answered at any hour. */
+  ignoreSchedule?: boolean;
 }
 
 export type Decision =
@@ -433,7 +435,7 @@ export type Decision =
 
 export function decideAutoReply(i: DecideInput): Decision {
   if (!i.settings || i.settings.enabled !== true) return { action: "skip", reason: "disabled" };
-  if (!isScheduleActive(i.settings.schedule, i.now)) return { action: "skip", reason: "outside_schedule" };
+  if (!isScheduleActive(i.settings.schedule, i.now) && i.ignoreSchedule !== true) return { action: "skip", reason: "outside_schedule" };
   if (i.handedOff) return { action: "skip", reason: "handed_off" };
   if (
     i.offPeriodTakeover === true

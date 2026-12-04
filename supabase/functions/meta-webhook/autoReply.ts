@@ -312,6 +312,7 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
       thread,
       offPeriodTakeover: deps.offPeriodTakeover === true,
       ...(closing ? { operatorClosing: closing } : {}),
+      ...(qrTester ? { ignoreSchedule: true } : {}),
     });
     if (decision.action === "skip") {
       deps.log("info", `auto-reply skip ${row.channel}: ${decision.reason}`);

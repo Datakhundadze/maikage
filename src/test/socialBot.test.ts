@@ -171,6 +171,9 @@ describe("decideAutoReply", () => {
     expect(decideAutoReply(decideInput({ settings: null }))).toEqual({ action: "skip", reason: "disabled" });
     expect(decideAutoReply(decideInput({ now: tbilisi("2026-11-02T12:00:00") }))).toEqual({ action: "skip", reason: "outside_schedule" });
   });
+  it("a quick-reply test chat is answered outside the schedule (2026-12-04)", () => {
+    expect(decideAutoReply({ ...decideInput({ now: tbilisi("2026-11-02T12:00:00") }), ignoreSchedule: true }).action).not.toBe("skip");
+  });
   it("skips a handed-off conversation", () => {
     expect(decideAutoReply(decideInput({ handedOff: true }))).toEqual({ action: "skip", reason: "handed_off" });
   });
