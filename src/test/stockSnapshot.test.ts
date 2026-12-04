@@ -40,6 +40,10 @@ describe("wantsStock", () => {
     expect(wantsStock([{ role: "user", content: "შავი XL გაქვთ?" }])).toBe(true);
     expect(wantsStock([{ role: "user", content: "Do you have it in red?" }])).toBe(true);
   });
+  it("a bare colour word brings the stock in (owner 2026-12-04, green = Lime only)", () => {
+    expect(wantsStock([{ role: "user", content: "მწვანე უნდა იყოს მაისურიც და ჰუდიც" }])).toBe(true);
+    expect(wantsStock([{ role: "user", content: "წითელი მინდა" }])).toBe(true);
+  });
   it("ignores unrelated questions", () => {
     expect(wantsStock([{ role: "user", content: "სად მდებარეობთ?" }])).toBe(false);
   });

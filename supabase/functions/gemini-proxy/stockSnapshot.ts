@@ -107,6 +107,9 @@ This section REPLACES the §0 STOCK disclaimer for the models listed below.
 - Colour names here are the warehouse's Georgian names; match by meaning (ლურჯი ≈ ელექტრო/სტანდარტული ლურჯი,
   მუქი ლურჯი ≈ Dark Navy, იასამნისფერი ≈ იისფერი, მუქი წითელი / ალუბლისფერი ≈ ბორდოსფერი). If the exact shade is
   unclear, say the colour is in stock and the exact shade is confirmed when ordering.
+- THIS LIST BEATS the colour lines of §12 and the „ფერის კითხვაზე" table: a colour listed here for a model is a
+  colour we HAVE on that model, even if those lines do not name it. Never say „მხოლოდ X ფერი გვაქვს" when this
+  list shows other shades of that colour (e.g. მწვანე, მუქი მწვანე besides სალათისფერი).
 - 2XL = XXL. Kids sizes are given as ages.
 - „საბავშვო GILDAN მაისური" is the kids T-SHIRT only. The kids HOODIE (GILDAN KIDS Hoodie) is NOT in this
   list — for it use the normal §0 STOCK rule, never the kids t-shirt's stock.
@@ -118,10 +121,14 @@ ${lines.join("\n")}`;
 
 // Stock-related wording in the customer's recent messages.
 const STOCK_RE = /(გაქვთ|გაქ |გვაქვს|მარაგ|ზომ|ფერ|დარჩა|არის\?|ხომ არ|XS\b|\bS\b|\bM\b|\bL\b|XL|2XL|3XL|4XL|წლის|stock|available|size|colou?r|do you have|have you got)/i;
+// Owner 2026-12-04: „მწვანე უნდა იყოს" carried no stock word, so the bot fell
+// back to the KB palette and said green = Lime only. Any colour word now
+// brings the stock in too.
+const COLOUR_WORD_RE = /(შავ|თეთრ|წითელ|ლურჯ|მწვანე|ყვითელ|ვარდისფ|ნაცრისფ|იისფ|იასამნ|ბორდო|ალუბლ|ბეჟ|კრემ|ხაკ|ყავისფ|ნარინჯ|ცისფ|სალათ|ზეთისხილ|ფირუზ|black|white|red|blue|green|yellow|pink|gr[ae]y|purple|navy|beige|cream|khaki|brown|orange|lime|olive)/i;
 
 export function wantsStock(history: { role: string; content: string }[]): boolean {
   const userTurns = history.filter((m) => m.role === "user").slice(-2);
-  return userTurns.some((m) => STOCK_RE.test(m.content));
+  return userTurns.some((m) => STOCK_RE.test(m.content) || COLOUR_WORD_RE.test(m.content));
 }
 
 let cache: { at: number; block: string } | null = null;
