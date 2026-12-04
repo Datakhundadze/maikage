@@ -60,6 +60,7 @@ export default function AdminDtf() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<File[]>([]);
   const [pendingTotal, setPendingTotal] = useState(0);
+  const [dragOver, setDragOver] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -160,25 +161,50 @@ export default function AdminDtf() {
   const blocked = preview ? preview.sheets.some((_, si) => (blocking[si] ?? 0) > 0) : false;
 
   return (
-    <div className="space-y-6">
+    <div
+      className={`space-y-6 relative ${dragOver ? "ring-2 ring-primary ring-offset-4 rounded-lg" : ""}`}
+      onDragOver={(e) => {
+        if (Array.from(e.dataTransfer.types).includes("Files")) {
+          e.preventDefault();
+          setDragOver(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setDragOver(false);
+        onUpload(e.dataTransfer.files);
+      }}
+    >
+      {dragOver && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-lg bg-primary/10 text-lg font-semibold">
+          ჩააგდე აქ — დაემატება DTF რიგში
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold mr-auto">DTF — ფურცლის მომზადება</h2>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden" onChange={(e) => onUpload(e.target.files)} />
-        <Button variant="outline" size="sm" className="gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-          <Upload className="h-4 w-4" /> ფაილის ატვირთვა
+        <Button size="default" className="gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+          <Upload className="h-4 w-4" /> ფაილის ატვირთვა (ფლეშკა / ტელეფონი / კომპი)
         </Button>
         <Button variant="ghost" size="sm" className="gap-1.5" onClick={load} disabled={loading}>
           <RefreshCw className="h-4 w-4" /> განახლება
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        საიტის შეკვეთა რიგში ემატება შეკვეთის „საბეჭდი პაკეტიდან" ღილაკით „DTF რიგში"; Messenger / Instagram / WhatsApp-ის ფოტო — „შეტყობინებების" ჩატიდან, ფოტოს ქვეშ ღილაკით „DTF". ფლეშკიდან, ტელეფონიდან ან სხვა კომპიდან — „ფაილის ატვირთვა" (PNG / JPG; ფონის მოხსნა იქვე). ზომა სმ-შია, პროპორცია ინახება.
+        საიტის შეკვეთა რიგში ემატება შეკვეთის „საბეჭდი პაკეტიდან" ღილაკით „DTF რიგში"; Messenger / Instagram / WhatsApp-ის ფოტო — „შეტყობინებების" ჩატიდან, ფოტოს ქვეშ ღილაკით „DTF". ფლეშკიდან, ტელეფონიდან ან სხვა კომპიდან — ღილაკი „ფაილის ატვირთვა" ან ფაილი პირდაპირ ჩააგდე ამ გვერდზე (PNG / JPG; ფონის მოხსნა იქვე).
       </p>
 
       {/* queue */}
       <div className="rounded-lg border border-border">
         <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-muted/30">
           <span className="text-sm font-medium">რიგი — {items.length} ფაილი, {totalCopies} ცალი</span>
+          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+            <Upload className="h-3.5 w-3.5" /> ფაილის დამატება
+          </Button>
         </div>
         {loading ? (
           <p className="p-4 text-sm text-muted-foreground">იტვირთება…</p>
