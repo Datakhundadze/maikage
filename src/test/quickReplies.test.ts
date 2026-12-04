@@ -36,3 +36,11 @@ describe("quick replies (owner 2026-12-04)", () => {
     expect((b.message as Record<string, unknown>).text).toBe("hi");
   });
 });
+
+describe("choicesAsText (2026-12-04)", () => {
+  it("lists Georgian colour names / sizes for chats without buttons", async () => {
+    const { choicesAsText } = await import("../../supabase/functions/meta-webhook/quickReplies");
+    expect(choicesAsText({ kind: "colors", values: ["Black", "Dark Green"] })).toBe("ფერები: შავი, მუქი მწვანე");
+    expect(choicesAsText({ kind: "sizes", values: ["S", "M"] })).toBe("ზომები: S, M");
+  });
+});
