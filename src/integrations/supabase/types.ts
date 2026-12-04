@@ -1719,6 +1719,7 @@ export type Database = {
       social_bot_settings: {
         Row: {
           allow_keys: string[]
+          quick_reply_keys: string[]
           enabled: boolean
           id: boolean
           schedule: string
@@ -1727,6 +1728,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           allow_keys?: string[]
+          quick_reply_keys?: string[]
           enabled?: boolean
           id?: boolean
           schedule?: string
@@ -1734,6 +1736,7 @@ export type Database = {
         }
         Update: {
           allow_keys?: string[]
+          quick_reply_keys?: string[]
           enabled?: boolean
           id?: boolean
           schedule?: string

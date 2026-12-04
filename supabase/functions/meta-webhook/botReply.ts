@@ -663,6 +663,16 @@ export function sendBody(channel: Channel, recipientId: string, text: string): R
 }
 
 /**
+ * QUICK REPLIES (add-only, owner 2026-12-04): a text with Messenger quick_replies
+ * (quickReplies.ts). Same body as sendBody plus the quick_replies field.
+ */
+export function sendQuickRepliesBody(channel: Channel, recipientId: string, text: string, quickReplies: unknown[]): Record<string, unknown> {
+  const body = sendBody(channel, recipientId, text);
+  (body.message as Record<string, unknown>).quick_replies = quickReplies;
+  return body;
+}
+
+/**
  * A sketch image by URL (Graph Send API attachment). Messenger: is_reusable
  * false and the metadata marker, both documented Send API fields. Instagram's
  * send docs show only {type: "image", payload: {url}} (png / jpeg, ≤ 8 MB), so
