@@ -49,6 +49,7 @@ export const COLOR_KA: Record<string, string> = {
   "Yellow": "ყვითელი",
   "Lime": "ლაიმი",
   "Green": "მწვანე",
+  "Dark Green": "მუქი მწვანე",
   "Turquoise": "ფირუზი",
   "Light Blue": "ღია ცისფერი",
   "Blue": "ლურჯი",

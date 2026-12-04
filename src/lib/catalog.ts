@@ -11,7 +11,7 @@ export type ProductColor =
   | "White" | "Black" | "Beige" | "Light Gray" | "Red" | "Electric Blue"
   | "Dark Navy" | "Yellow" | "Orange" | "Light Blue" | "Standard Blue"
   | "Burgundy" | "Gray" | "Lime" | "Purple" | "Light Gray Melange"
-  | "Cream" | "Light Cream" | "Pink" | "Khaki" | "Brown" | "Turquoise" | "Green" | "Blue"
+  | "Cream" | "Light Cream" | "Pink" | "Khaki" | "Brown" | "Turquoise" | "Green" | "Dark Green" | "Blue"
   // Sol's-specific palette: distinct shades from the global names so GILDAN/JEL
   // keep their own Khaki/Pink/Electric Blue/Dark Navy hexes unchanged.
   | "Sol's Khaki" | "Sol's Pink" | "Sol's Emerald" | "Sol's Electric" | "Sol's Navy" | "Sol's Ultramarine"
@@ -134,7 +134,7 @@ export const FRONT_ONLY_PRODUCTS: ReadonlySet<ProductType> = new Set<ProductType
 // Per-brand color availability
 export const BRAND_COLORS: Record<string, ProductColor[]> = {
   // T-Shirt brands
-  "GILDAN": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Purple"],
+  "GILDAN": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Green", "Dark Green", "Purple"],
   // Sol's: hybrid — White & Black use real photos (sols-{white,black}-{front,back}.png),
   // the other six fall back to sols-white-{front,back}.png and get tinted on canvas
   // with their Sol's-specific hex values (see COLORS below).
@@ -145,12 +145,12 @@ export const BRAND_COLORS: Record<string, ProductColor[]> = {
   "GIORDANO": ["White", "Black"],
   "Khundadze": ["White", "Black"],
   "NIKE": ["Dark Navy", "White", "Cream"],
-  "Polo": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Purple"],
+  "Polo": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Green", "Dark Green", "Purple"],
   "Oversize": ["White", "Black"],
-  "GILDAN KIDS": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Purple"],
+  "GILDAN KIDS": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Green", "Dark Green", "Purple"],
 
   // Hoodie brands
-  "GILDAN Hoodie": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Purple"],
+  "GILDAN Hoodie": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Green", "Dark Green", "Purple"],
   "Premium Washed Hoodie": ["Black", "Gray", "Khaki", "Pink", "Purple"],
   "JEL Standard Hoodie": ["White", "Black", "Red", "Burgundy", "Electric Blue", "Dark Navy", "Light Gray"],
   "JEL Zipper": ["Black", "Dark Navy", "Gray"],
@@ -160,10 +160,10 @@ export const BRAND_COLORS: Record<string, ProductColor[]> = {
   "GILDAN KIDS Hoodie": ["White", "Black", "Dark Navy", "Yellow", "Light Pink"],
 
   // Sport
-  "Sport Set": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Purple"],
+  "Sport Set": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Green", "Dark Green", "Purple"],
 
   // Standalone products (no sub-brands)
-  "Cap": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Purple"],
+  "Cap": ["White", "Black", "Beige", "Light Gray", "Red", "Electric Blue", "Dark Navy", "Yellow", "Orange", "Light Blue", "Standard Blue", "Burgundy", "Gray", "Lime", "Green", "Dark Green", "Purple"],
   "Apron": ["White", "Black"],
   "Phone Case": [],
   "Tote Bag": ["White", "Black", "Cream", "Dark Navy", "Electric Blue", "Turquoise", "Green", "Lime", "Pink", "Red", "Burgundy", "Purple"],
@@ -213,6 +213,8 @@ export const COLORS: { name: ProductColor; hex: string }[] = [
   { name: "Yellow", hex: "#FFD700" },
   { name: "Lime", hex: "#32CD32" },
   { name: "Green", hex: "#228B22" },
+  // Owner 2026-12-04: green garments exist in stock (green + dark green).
+  { name: "Dark Green", hex: "#1F4D2E" },
   { name: "Turquoise", hex: "#40E0D0" },
   { name: "Light Blue", hex: "#87CEEB" },
   { name: "Blue", hex: "#2563EB" },
@@ -490,6 +492,7 @@ export const COLOR_FILTERS: Record<ProductColor, string> = {
   "Yellow": "brightness(1.1) saturate(3) hue-rotate(45deg)",
   "Lime": "brightness(1) saturate(3) hue-rotate(80deg)",
   "Green": "brightness(0.8) saturate(3) hue-rotate(110deg)",
+  "Dark Green": "brightness(0.45) saturate(2) hue-rotate(110deg)",
   "Turquoise": "brightness(0.9) saturate(3) hue-rotate(165deg)",
   "Light Blue": "brightness(1.1) saturate(2) hue-rotate(190deg)",
   "Blue": "brightness(0.7) saturate(3) hue-rotate(210deg)",
