@@ -21,12 +21,12 @@ import {
   thumbPath,
   updateItem,
   type DtfItem,
-  type DtfPlacement,
   type DtfRotation,
   type DtfSheet,
   type PackedSheet,
 } from "@/lib/dtf/dtf";
 import DtfAddImageDialog from "@/components/admin/DtfAddImageDialog";
+import DtfSheetEditor from "@/components/admin/DtfSheetEditor";
 
 // Admin „DTF" tab — the shop's "mini Corel" (2026-12-02).
 // Queue of print files (site orders via the print package's „DTF რიგში" button,
@@ -35,7 +35,6 @@ import DtfAddImageDialog from "@/components/admin/DtfAddImageDialog";
 // sheets into the printer file.
 
 const CHECKER = "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%) 50% / 12px 12px";
-const PX_PER_CM = 12; // sheet preview scale
 
 const STATUS_LABELS: Record<DtfSheet["status"], string> = {
   draft: "დრაფტი",
@@ -57,6 +56,7 @@ export default function AdminDtf() {
   const [gapMm, setGapMm] = useState(DEFAULT_GAP_MM);
   const [autoRotate, setAutoRotate] = useState(true);
   const [preview, setPreview] = useState<{ sheets: PackedSheet[]; tooBig: DtfItem[] } | null>(null);
+  const [blocking, setBlocking] = useState<Record<number, number>>({});
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<File[]>([]);
   const [pendingTotal, setPendingTotal] = useState(0);
@@ -125,6 +125,7 @@ export default function AdminDtf() {
 
   function layout() {
     if (!items.length) return;
+    setBlocking({});
     setPreview(packItems(items, { gapMm, autoRotate }));
   }
 
@@ -132,7 +133,7 @@ export default function AdminDtf() {
     if (!preview?.sheets.length) return;
     setBusy("იგზავნება…");
     try {
-      const ids = await sendSheetsToPrint(preview.sheets, gapMm);
+      const ids = await sendSheetsToPrint(preview.sheets.filter((sh) => sh.placements.length > 0), gapMm);
       toast({ title: `${ids.length} ფურცელი გაიგზავნა პრინტერთან ✓` });
       setPreview(null);
       load();
@@ -155,6 +156,8 @@ export default function AdminDtf() {
 
   const totalCopies = useMemo(() => items.reduce((s, i) => s + i.qty, 0), [items]);
   const filmCm = preview?.sheets.reduce((s, sh) => s + sh.length_cm, 0) ?? 0;
+  const itemsById = useMemo(() => Object.fromEntries(items.map((i) => [i.id, i])), [items]);
+  const blocked = preview ? preview.sheets.some((_, si) => (blocking[si] ?? 0) > 0) : false;
 
   return (
     <div className="space-y-6">
@@ -262,7 +265,8 @@ export default function AdminDtf() {
           ავტომატური მობრუნება (ფირის ეკონომია)
         </label>
         {preview && preview.sheets.length > 0 && (
-          <Button onClick={send} disabled={!!busy} variant="default" className="gap-1.5 ml-auto">
+          <Button onClick={send} disabled={!!busy || blocked} variant="default" className="gap-1.5 ml-auto"
+            title={blocked ? "ჯერ გაასწორე წითლად მონიშნული (ეხება სხვას / ფურცლიდან გადის)" : undefined}>
             <Send className="h-4 w-4" /> {busy ?? `ბეჭდვაზე გაგზავნა (${preview.sheets.length} ფურცელი, ${Math.round(filmCm)} სმ ფირი)`}
           </Button>
         )}
@@ -275,7 +279,16 @@ export default function AdminDtf() {
           )}
           <div className="flex flex-wrap gap-6 items-start">
             {preview.sheets.map((s, si) => (
-              <SheetPreview key={si} index={si} sheet={s} urls={urls} />
+              <DtfSheetEditor
+                key={si}
+                index={si}
+                sheet={s}
+                urls={urls}
+                items={itemsById}
+                gapMm={gapMm}
+                onChange={(next) => setPreview((pv) => (pv ? { ...pv, sheets: pv.sheets.map((x, k) => (k === si ? next : x)) } : pv))}
+                onBlockingChange={(n) => setBlocking((b) => (b[si] === n ? b : { ...b, [si]: n }))}
+              />
             ))}
           </div>
         </div>
@@ -324,38 +337,4 @@ export default function AdminDtf() {
 
 function round1(v: number) {
   return Math.round(v * 10) / 10;
-}
-
-function SheetPreview({ index, sheet, urls }: { index: number; sheet: PackedSheet; urls: Record<string, string> }) {
-  const W = SHEET_WIDTH_CM * PX_PER_CM;
-  const H = Math.max(sheet.length_cm, 5) * PX_PER_CM;
-  return (
-    <div className="space-y-1">
-      <p className="text-xs text-muted-foreground">
-        ფურცელი {index + 1} — {sheet.placements.length} ცალი, {sheet.length_cm} სმ
-      </p>
-      <div className="relative border border-dashed border-border" style={{ width: W, height: H, background: CHECKER }}>
-        {sheet.placements.map((p: DtfPlacement, i) => {
-          const turned = p.rotation === 90 || p.rotation === 270;
-          // the image keeps its own orientation; rotate it into the placed box
-          const iw = (turned ? p.h_cm : p.w_cm) * PX_PER_CM;
-          const ih = (turned ? p.w_cm : p.h_cm) * PX_PER_CM;
-          return (
-            <div key={i} className="absolute outline outline-1 outline-primary/40"
-              style={{ left: p.x_cm * PX_PER_CM, top: p.y_cm * PX_PER_CM, width: p.w_cm * PX_PER_CM, height: p.h_cm * PX_PER_CM }}
-              title={`${p.w_cm}×${p.h_cm} სმ`}>
-              {urls[p.file_path] && (
-                <img src={urls[p.file_path]} alt="" className="absolute max-w-none"
-                  style={{
-                    width: iw, height: ih,
-                    left: (p.w_cm * PX_PER_CM - iw) / 2, top: (p.h_cm * PX_PER_CM - ih) / 2,
-                    transform: `rotate(${p.rotation}deg)`,
-                  }} />
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
