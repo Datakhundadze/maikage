@@ -104,6 +104,7 @@ import type { OrderDraft } from "./orderDraft.ts";
 import { runReceiptStep, type ReceiptDeps, type ReceiptRun } from "./receiptFlow.ts";
 import { receiptSourcePaths } from "./receiptCheck.ts";
 import { parseCardSlugs, sendProductCards } from "./productCards.ts";
+import { buildQuickReplies, parseChoices, type Choices, type QuickReply } from "./quickReplies.ts";
 
 /** One sent sketch for public.social_sketch_files (add-only, 2026-11-26). */
 export interface SketchFileRow {
@@ -182,7 +183,7 @@ export interface AutoReplyDeps {
   sleep: (ms: number) => Promise<void>;
   tokenSet: boolean;
   /** allowKeys: when non-empty, the bot answers ONLY these conversation keys (testing). */
-  loadSettings: () => Promise<{ enabled: boolean; schedule: string; allowKeys?: string[] } | null>;
+  loadSettings: () => Promise<{ enabled: boolean; schedule: string; allowKeys?: string[]; quickReplyKeys?: string[] } | null>;
   isHandedOff: (conversationKey: string) => Promise<boolean>;
   insertHandoff: (conversationKey: string, reason: string) => Promise<void>;
   /** Last `limit` messages, oldest-first. */
@@ -234,6 +235,12 @@ export interface AutoReplyDeps {
    * per card after the text (productCards.ts). Absent → the block is dropped, as before.
    */
   cards?: { sendImage: (channel: Channel, recipientId: string, url: string) => Promise<SendResult> };
+  /**
+   * QUICK REPLIES (add-only, owner 2026-12-04): a maika-choices block → the last
+   * text goes out with quick_replies, only for conversations in
+   * settings.quickReplyKeys (quickReplies.ts). Absent → as before.
+   */
+  quickReplies?: { sendText: (channel: Channel, recipientId: string, text: string, replies: QuickReply[]) => Promise<SendResult> };
 }
 
 /** In-memory extras of the trigger row that are never stored on it. */
@@ -253,7 +260,9 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
   try {
     const settings = await deps.loadSettings();
     if (!settings || settings.enabled !== true) return "disabled";
-    if (!isScheduleActive(settings.schedule, deps.now())) return "outside_schedule";
+    // QUICK REPLIES test chats (owner 2026-12-04) are answered at any hour, so the owner can test by day.
+    const qrTester = Array.isArray(settings.quickReplyKeys) && settings.quickReplyKeys.includes(key);
+    if (!isScheduleActive(settings.schedule, deps.now()) && !qrTester) return "outside_schedule";
     if (Array.isArray(settings.allowKeys) && settings.allowKeys.length > 0 && !settings.allowKeys.includes(key)) {
       return "not_allowlisted";
     }
@@ -328,6 +337,8 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
     let kind: "reply" | "handoff" | "photo";
     let texts: string[];
     const sketches: { plan: RenderPlan; cached: Uint8Array | null }[] = [];
+    // QUICK REPLIES (add-only, 2026-12-04): this reply's maika-choices block (test chats only).
+    let choices: Choices | null = null;
     // PRODUCT CARDS (add-only, 2026-12-02): the card slugs of this reply's maika-cards block.
     let cardSlugs: string[] = [];
     // A block of this reply got no sketch (unsupported / cap): when others do,
@@ -449,6 +460,7 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
       kind = "reply";
       // Parse BEFORE cleanBotReply strips the fences.
       if (deps.cards) cardSlugs = parseCardSlugs(raw);
+      if (deps.quickReplies && qrTester && row.channel === "messenger") choices = parseChoices(raw);
       if (deps.sketch) {
         // A photo already taken as a bank receipt is never placed on a product.
         const plans = planSketches(raw, photos, MAX_SKETCHES_PER_REPLY)
@@ -531,7 +543,8 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
     }
 
     let sent = 0;
-    for (const chunk of texts.flatMap((t) => splitForChannel(t, row.channel))) {
+    const chunks = texts.flatMap((t) => splitForChannel(t, row.channel));
+    for (const [ci, chunk] of chunks.entries()) {
       const recordId = await deps.recordSend(key, kind, chunk);
       if (!recordId) {
         // Without the record its echo would look like an operator's reply and
@@ -539,7 +552,16 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
         deps.log("error", `auto-reply: send record failed, not sending (${row.channel})`);
         return "record_failed";
       }
-      const res = await deps.send(row.channel, row.customer_id, chunk);
+      const qr = deps.quickReplies;
+      const withChoices = choices !== null && qr !== undefined && ci === chunks.length - 1;
+      let res = withChoices
+        ? await qr.sendText(row.channel, row.customer_id, chunk, buildQuickReplies(choices as Choices))
+        : await deps.send(row.channel, row.customer_id, chunk);
+      if (withChoices) {
+        deps.log("info", `quick replies ${row.channel}: ${(choices as Choices).kind} ${res.ok ? "sent" : `failed ${res.code}`}`);
+        // A rejected quick-reply body must not cost the customer the answer.
+        if (!res.ok) res = await deps.send(row.channel, row.customer_id, chunk);
+      }
       if (!res.ok) {
         deps.log("error", `auto-reply send failed ${row.channel}: status=${res.status} code=${res.code}`);
         return "send_failed";

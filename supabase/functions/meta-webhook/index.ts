@@ -90,7 +90,8 @@ import {
 } from "./media.ts";
 import type { SocialAdReferralRow } from "./referrals.ts";
 import { redactPii } from "./redactPii.ts";
-import { isBotCandidate, sendBody, sendImageBody, type BotSendRecord, type OutRow, type ThreadRow } from "./botReply.ts";
+import { isBotCandidate, sendBody, sendImageBody, sendQuickRepliesBody, type BotSendRecord, type OutRow, type ThreadRow } from "./botReply.ts";
+import type { QuickReply } from "./quickReplies.ts";
 import { runAutoReply, scrubSecrets, type AutoReplyDeps, type SendResult } from "./autoReply.ts";
 import { countSketchRows, type SketchDeps } from "./sketchFlow.ts";
 import { loadSketchFont, sha256Hex } from "./sketchFont.ts";
@@ -354,6 +355,11 @@ async function postGraph(body: Record<string, unknown>): Promise<SendResult> {
   }
 }
 
+/** QUICK REPLIES (add-only, 2026-12-04): a text with quick_replies. */
+async function graphSendQuickReplies(channel: Channel, recipientId: string, text: string, replies: QuickReply[]): Promise<SendResult> {
+  return await postGraph(sendQuickRepliesBody(channel, recipientId, text, replies));
+}
+
 /** A sketch image by its public URL. */
 async function graphSendImage(channel: Channel, recipientId: string, url: string): Promise<SendResult> {
   return await postGraph(sendImageBody(channel, recipientId, url));
@@ -592,12 +598,14 @@ function autoReplyDeps(admin: Admin): AutoReplyDeps {
     // OPERATOR CLOSING (add-only, owner 2026-11-20): no continuing an operator's conversation after hours.
     operatorClosing: true,
     loadSettings: async () => {
-      const { data, error } = await admin.from("social_bot_settings").select("enabled, schedule, allow_keys").limit(1).maybeSingle();
+      const { data, error } = await admin.from("social_bot_settings").select("enabled, schedule, allow_keys, quick_reply_keys").limit(1).maybeSingle();
       warn("settings read", error);
       return error || !data ? null : {
         enabled: data.enabled === true,
         schedule: String(data.schedule ?? ""),
         allowKeys: Array.isArray(data.allow_keys) ? (data.allow_keys as unknown[]).filter((k): k is string => typeof k === "string") : [],
+        // QUICK REPLIES (add-only, 2026-12-04): test conversations.
+        quickReplyKeys: Array.isArray(data.quick_reply_keys) ? (data.quick_reply_keys as unknown[]).filter((k): k is string => typeof k === "string") : [],
       };
     },
     isHandedOff: async (key) => {
@@ -671,6 +679,8 @@ function autoReplyDeps(admin: Admin): AutoReplyDeps {
     log,
     // PRODUCT CARDS (add-only, owner 2026-12-02): maika-cards → card images (productCards.ts).
     cards: { sendImage: graphSendImage },
+    // QUICK REPLIES (add-only, owner 2026-12-04): maika-choices → quick_replies (test chats).
+    quickReplies: { sendText: graphSendQuickReplies },
     sketchCaveat: DM_INFO_ONLY && DM_SKETCHES,
     // SKETCH FILES (add-only, 2026-11-26): the admin inbox lists them with download buttons.
     sketchFiles: {
