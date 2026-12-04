@@ -102,13 +102,23 @@ def build_sheet(sheet, urls, cfg, api_session):
             r.raise_for_status()
             cache[path] = Image.open(io.BytesIO(r.content)).convert("RGBA")
         img = cache[path]
-        rot = int(p.get("rotation") or 0) % 360
-        if rot in ROT:
-            img = img.transpose(ROT[rot])
+        rot = float(p.get("rotation") or 0) % 360
         x, y, w, h = px(p["x_cm"]), px(p["y_cm"]), max(1, px(p["w_cm"])), max(1, px(p["h_cm"]))
+        if p.get("img_w_cm") and p.get("img_h_cm"):
+            # sheet editor (04.12): image size before rotation + any angle; w/h = bounding box
+            iw, ih = max(1, px(p["img_w_cm"])), max(1, px(p["img_h_cm"]))
+            img = img.resize((iw, ih), Image.LANCZOS)
+            r = int(round(rot)) % 360
+            if r in ROT:
+                img = img.transpose(ROT[r])
+            elif r:
+                img = img.rotate(-rot, resample=Image.BICUBIC, expand=True)   # PIL: positive = counter-clockwise
+        else:
+            if int(rot) in ROT:
+                img = img.transpose(ROT[int(rot)])
         if img.size != (w, h):
             img = img.resize((w, h), Image.LANCZOS)
-        log(f"  {i + 1}/{len(layout)}  {p['w_cm']}x{p['h_cm']} cm  @ {p['x_cm']},{p['y_cm']}")
+        log(f"  {i + 1}/{len(layout)}  {p['w_cm']}x{p['h_cm']} cm  @ {p['x_cm']},{p['y_cm']}  {rot:g}°")
         c, wm = P.prep(img, dpi=DPI, choke_mm=cfg["choke"], white_up_mm=cfg["up"], white_right_mm=cfg["right"])
         h2, w2 = min(c.shape[0], H - y), min(c.shape[1], W - x)
         if h2 <= 0 or w2 <= 0:

@@ -57,8 +57,14 @@ export interface DtfPlacement {
   /** Size of the placed box on the sheet (after rotation). */
   w_cm: number;
   h_cm: number;
-  /** Rotation applied to the source image, clockwise degrees. */
-  rotation: DtfRotation;
+  /** Rotation applied to the source image, clockwise degrees (0/90/180/270 from
+   *  „ჩალაგება"; any angle after free rotation in the sheet editor). */
+  rotation: number;
+  /** Set by the sheet editor (2026-12-04): image size BEFORE rotation. When present,
+   *  x/y/w/h is the rotated image's bounding box and the printing-PC agent renders
+   *  image (img_w × img_h) → rotate(rotation) → bounding box. Absent = legacy 90° steps. */
+  img_w_cm?: number;
+  img_h_cm?: number;
 }
 
 export interface DtfSheet {
