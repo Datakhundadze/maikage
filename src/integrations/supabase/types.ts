@@ -1719,26 +1719,26 @@ export type Database = {
       social_bot_settings: {
         Row: {
           allow_keys: string[]
-          quick_reply_keys: string[]
           enabled: boolean
           id: boolean
+          quick_reply_keys: string[]
           schedule: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           allow_keys?: string[]
-          quick_reply_keys?: string[]
           enabled?: boolean
           id?: boolean
+          quick_reply_keys?: string[]
           schedule?: string
           updated_at?: string
         }
         Update: {
           allow_keys?: string[]
-          quick_reply_keys?: string[]
           enabled?: boolean
           id?: boolean
+          quick_reply_keys?: string[]
           schedule?: string
           updated_at?: string
         }
