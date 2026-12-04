@@ -104,7 +104,7 @@ import type { OrderDraft } from "./orderDraft.ts";
 import { runReceiptStep, type ReceiptDeps, type ReceiptRun } from "./receiptFlow.ts";
 import { receiptSourcePaths } from "./receiptCheck.ts";
 import { parseCardSlugs, sendProductCards } from "./productCards.ts";
-import { buildQuickReplies, parseChoices, type Choices, type QuickReply } from "./quickReplies.ts";
+import { buildQuickReplies, choicesAsText, parseChoices, type Choices, type QuickReply } from "./quickReplies.ts";
 
 /** One sent sketch for public.social_sketch_files (add-only, 2026-11-26). */
 export interface SketchFileRow {
@@ -461,7 +461,7 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
       kind = "reply";
       // Parse BEFORE cleanBotReply strips the fences.
       if (deps.cards) cardSlugs = parseCardSlugs(raw);
-      if (deps.quickReplies && qrTester && row.channel === "messenger") choices = parseChoices(raw);
+      if (deps.quickReplies) choices = parseChoices(raw);
       if (deps.sketch) {
         // A photo already taken as a bank receipt is never placed on a product.
         const plans = planSketches(raw, photos, MAX_SKETCHES_PER_REPLY)
@@ -545,6 +545,9 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
 
     let sent = 0;
     const chunks = texts.flatMap((t) => splitForChannel(t, row.channel));
+    // QUICK REPLIES (2026-12-04): buttons only in test chats on Messenger; elsewhere the options as text.
+    const useQr = choices !== null && qrTester && row.channel === "messenger";
+    if (choices !== null && !useQr && chunks.length > 0) chunks[chunks.length - 1] += `\n${choicesAsText(choices)}`;
     for (const [ci, chunk] of chunks.entries()) {
       const recordId = await deps.recordSend(key, kind, chunk);
       if (!recordId) {
@@ -554,7 +557,7 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
         return "record_failed";
       }
       const qr = deps.quickReplies;
-      const withChoices = choices !== null && qr !== undefined && ci === chunks.length - 1;
+      const withChoices = useQr && qr !== undefined && ci === chunks.length - 1;
       let res = withChoices
         ? await qr.sendText(row.channel, row.customer_id, chunk, buildQuickReplies(choices as Choices))
         : await deps.send(row.channel, row.customer_id, chunk);

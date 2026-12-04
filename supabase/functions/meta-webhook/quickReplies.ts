@@ -53,3 +53,9 @@ export function buildQuickReplies(c: Choices): QuickReply[] {
       : { content_type: "text", title: v.slice(0, MAX_TITLE), payload: `SIZE:${v}` }
   );
 }
+
+/** The options as plain text — for chats without quick replies (the prompt no longer lists them in the text). Pure. */
+export function choicesAsText(c: Choices): string {
+  const list = c.kind === "colors" ? c.values.map((v) => COLOR_KA[v] ?? v) : c.values;
+  return `${c.kind === "colors" ? "ფერები" : "ზომები"}: ${list.join(", ")}`;
+}
