@@ -48,7 +48,7 @@ const EN_COLOUR_WORDS = [
 // test keeps this list in step with the catalog.
 export const CATALOG_COLOUR_NAMES = [
   "White", "Black", "Beige", "Light Gray", "Light Gray Melange", "Gray", "Cream", "Light Cream",
-  "Red", "Burgundy", "Pink", "Orange", "Yellow", "Lime", "Green", "Turquoise", "Light Blue",
+  "Red", "Burgundy", "Pink", "Orange", "Yellow", "Lime", "Green", "Dark Green", "Turquoise", "Light Blue",
   "Blue", "Standard Blue", "Electric Blue", "Dark Navy", "Purple", "Khaki", "Brown",
   "Sol's Khaki", "Sol's Pink", "Sol's Emerald", "Sol's Electric", "Sol's Navy", "Sol's Ultramarine",
   "Light Pink",

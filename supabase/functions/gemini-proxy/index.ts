@@ -1016,7 +1016,7 @@ color (the GARMENT) — ⚠️ PER BRAND. Colours are NOT interchangeable; pick 
 for the brand in "subProduct". There is no plain "Blue" on a t-shirt — GILDAN's blues are
 Electric Blue, Light Blue, Standard Blue. No matching colour on the brand's line → omit
 "color" rather than borrow one from another brand.
-- GILDAN · Polo · GILDAN KIDS · GILDAN Hoodie · Sport Set · Cap: White | Black | Beige | Light Gray | Red | Electric Blue | Dark Navy | Yellow | Orange | Light Blue | Standard Blue | Burgundy | Gray | Lime | Purple
+- GILDAN · Polo · GILDAN KIDS · GILDAN Hoodie · Sport Set · Cap: White | Black | Beige | Light Gray | Red | Electric Blue | Dark Navy | Yellow | Orange | Light Blue | Standard Blue | Burgundy | Gray | Lime | Green | Dark Green | Purple
 - GILDAN HUMMER: White | Black | Electric Blue | Light Gray Melange
 - Sol's: White | Black | Sol's Khaki | Sol's Pink | Sol's Emerald | Sol's Electric | Sol's Navy | Sol's Ultramarine
 - JEL T-Shirt: Black | Purple | Gray | Light Cream | Pink | Electric Blue | Khaki | Brown
@@ -1034,7 +1034,7 @@ Electric Blue, Light Blue, Standard Blue. No matching colour on the brand's line
 - ვარდისფერი ჰუდი → მხოლოდ Premium Washed (ბავშვისთვის — GILDAN KIDS Hoodie, Light Pink) ·
   ყვითელი ჰუდი → მხოლოდ GILDAN Hoodie (ბავშვისთვის — GILDAN KIDS Hoodie) ·
   იისფერი ჰუდი → GILDAN Hoodie და Premium Washed (JEL Standard Hoodie-ს იისფერი არ აქვს)
-- ვარდისფერი მაისური → SOL'S, JEL · მწვანე მაისური/კეპი → მხოლოდ სალათისფერი (Lime, GILDAN-ის ხაზი) ·
+- ვარდისფერი მაისური → SOL'S, JEL · მწვანე მაისური/ჰუდი/პოლო/კეპი → GILDAN-ის ხაზი: მწვანე (Green), მუქი მწვანე (Dark Green), სალათისფერი (Lime); Sol's — Sol's Emerald ·
   ვარდისფერი კეპი — არ გვაქვს · Bomber — შავი, თეთრი, წითელი, ლურჯი, ყავისფერი (ვარდისფერი/ყვითელი არა)
 ფერს ასახელებ მხოლოდ იმ მოდელზე, რომლის ხაზშიც ზემოთ წერია.
 ფოტოზე „ეს იისფერი ჰუდი რა ღირს?" → GILDAN Hoodie 80₾ და Premium Washed 95₾ (ბლოკში — GILDAN Hoodie, Purple);
