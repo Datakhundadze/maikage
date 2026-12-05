@@ -319,6 +319,156 @@ export async function renderPrintRegion(
   return out ? trimTransparent(out) : null;
 }
 
+// ─── embedded images (2026-12-05) ──────────────────────────────────────────
+// Most prints are photos / PNGs placed in Corel. pdf.js already decodes them
+// (with their soft mask → transparency), so they can be taken straight out of
+// the PDF at their own resolution — no print layer needed, no garment behind.
+
+// pdf.js 4.10 OPS / ImageKind (stable numbers)
+const OP_SAVE = 10, OP_RESTORE = 11, OP_TRANSFORM = 12, OP_FORM_BEGIN = 74, OP_FORM_END = 75;
+const OP_IMAGE = 85, OP_INLINE_IMAGE = 86, OP_IMAGE_REPEAT = 88;
+
+export interface PageImage {
+  /** position on the page, ‰ [ymin, xmin, ymax, xmax] */
+  box: Box;
+  w: number;
+  h: number;
+  /** image → canvas, upright as it appears on the page */
+  canvas: HTMLCanvasElement;
+}
+
+type M6 = [number, number, number, number, number, number];
+const mul = (m: M6, n: M6): M6 => [
+  m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+];
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function imageToCanvas(img: any): HTMLCanvasElement | null {
+  if (!img) return null;
+  const w = img.width, h = img.height;
+  if (!w || !h) return null;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d")!;
+  if (img.bitmap) {
+    ctx.drawImage(img.bitmap, 0, 0);
+    return c;
+  }
+  const src: Uint8ClampedArray | undefined = img.data;
+  if (!src) return null;
+  const out = ctx.createImageData(w, h);
+  const d = out.data;
+  if (img.kind === 3) d.set(src.subarray(0, d.length));
+  else if (img.kind === 2) {
+    for (let i = 0, j = 0; j < d.length; i += 3, j += 4) { d[j] = src[i]; d[j + 1] = src[i + 1]; d[j + 2] = src[i + 2]; d[j + 3] = 255; }
+  } else if (img.kind === 1) {
+    const row = (w + 7) >> 3;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const v = (src[y * row + (x >> 3)] >> (7 - (x & 7))) & 1 ? 255 : 0;
+      const j = (y * w + x) * 4; d[j] = d[j + 1] = d[j + 2] = v; d[j + 3] = 255;
+    }
+  } else return null;
+  ctx.putImageData(out, 0, 0);
+  return c;
+}
+
+/** Every raster image painted on the page, with its place and pixels. */
+export async function pageImages(doc: PdfDoc, pageNo: number): Promise<PageImage[]> {
+  const page = await doc.getPage(pageNo);
+  const vp = page.getViewport({ scale: 1 });
+  const ops = await page.getOperatorList();
+  const out: PageImage[] = [];
+  let ctm: M6 = [1, 0, 0, 1, 0, 0];
+  const stack: M6[] = [];
+  const getObj = (id: string) =>
+    new Promise((res) => {
+      const store = id.startsWith("g_") ? page.commonObjs : page.objs;
+      try { store.get(id, res); } catch { res(null); }
+      setTimeout(() => res(null), 8000);
+    });
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i], args = ops.argsArray[i];
+    if (fn === OP_SAVE) stack.push(ctm);
+    else if (fn === OP_RESTORE) ctm = stack.pop() ?? ctm;
+    else if (fn === OP_TRANSFORM) ctm = mul(ctm, args as M6);
+    else if (fn === OP_FORM_BEGIN) { stack.push(ctm); if (Array.isArray(args?.[0]) && args[0].length === 6) ctm = mul(ctm, args[0] as M6); }
+    else if (fn === OP_FORM_END) ctm = stack.pop() ?? ctm;
+    else if (fn === OP_IMAGE || fn === OP_IMAGE_REPEAT || fn === OP_INLINE_IMAGE) {
+      const raw = fn === OP_INLINE_IMAGE ? args?.[0] : await getObj(String(args?.[0]));
+      const c = imageToCanvas(raw);
+      if (!c) continue;
+      // unit square → page points → viewport (top-left origin)
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => {
+        const x = ctm[0] * u + ctm[2] * v + ctm[4], y = ctm[1] * u + ctm[3] * v + ctm[5];
+        return vp.convertToViewportPoint(x, y) as [number, number];
+      });
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      const box: Box = [
+        (Math.min(...ys) / vp.height) * 1000, (Math.min(...xs) / vp.width) * 1000,
+        (Math.max(...ys) / vp.height) * 1000, (Math.max(...xs) / vp.width) * 1000,
+      ];
+      // orientation: image row 0 is at v=1. Map (u,v) corners to the screen and
+      // redraw upright (handles flips and 90° turns, the usual Corel cases).
+      const [p00, p10, p01] = pts; // (0,0) (1,0) (0,1)
+      const ux = p10[0] - p00[0], uy = p10[1] - p00[1]; // image x direction on screen
+      const vx = p00[0] - p01[0], vy = p00[1] - p01[1]; // image y (downwards) direction on screen
+      let up = c;
+      const axis = Math.abs(ux) + Math.abs(uy) > 0 && Math.abs(vx) + Math.abs(vy) > 0;
+      if (axis && !(ux > 0 && Math.abs(uy) < 1e-6 && vy > 0 && Math.abs(vx) < 1e-6)) {
+        const sideways = Math.abs(ux) < Math.abs(uy);
+        const t = document.createElement("canvas");
+        t.width = sideways ? c.height : c.width;
+        t.height = sideways ? c.width : c.height;
+        const x = t.getContext("2d")!;
+        // matrix taking image pixel (i, j) to output pixels
+        const a = Math.sign(ux) || 0, b = Math.sign(uy) || 0, cc = Math.sign(vx) || 0, d = Math.sign(vy) || 0;
+        x.setTransform(a, b, cc, d, a < 0 || cc < 0 ? t.width : 0, b < 0 || d < 0 ? t.height : 0);
+        x.drawImage(c, 0, 0);
+        up = t;
+      }
+      out.push({ box, w: up.width, h: up.height, canvas: up });
+    }
+  }
+  page.cleanup?.();
+  return out;
+}
+
+/**
+ * The print inside an AI print box, taken from the embedded images: every image
+ * whose middle lies in the (slightly widened) box is drawn into one canvas at
+ * the resolution of the sharpest of them. Null when no image is there (vector
+ * art → print layer or manual upload).
+ */
+export function printFromImages(images: PageImage[], b: Box): HTMLCanvasElement | null {
+  const pad = 8;
+  const hit = images.filter((im) => {
+    const cy = (im.box[0] + im.box[2]) / 2, cx = (im.box[1] + im.box[3]) / 2;
+    const inside = cy >= b[0] - pad && cy <= b[2] + pad && cx >= b[1] - pad && cx <= b[3] + pad;
+    const area = (im.box[2] - im.box[0]) * (im.box[3] - im.box[1]);
+    // or: at least 40 % of the image lies in the box (AI boxes are approximate)
+    const ov = Math.max(0, Math.min(im.box[2], b[2]) - Math.max(im.box[0], b[0])) * Math.max(0, Math.min(im.box[3], b[3]) - Math.max(im.box[1], b[1]));
+    return (inside || (area > 0 && ov / area >= 0.4)) && area > 0.5 && area < 250_000; // ignore page-size backgrounds
+  });
+  if (!hit.length) return null;
+  const y0 = Math.min(...hit.map((h) => h.box[0])), x0 = Math.min(...hit.map((h) => h.box[1]));
+  const y1 = Math.max(...hit.map((h) => h.box[2])), x1 = Math.max(...hit.map((h) => h.box[3]));
+  let k = Math.max(...hit.map((h) => h.w / Math.max(1e-6, h.box[3] - h.box[1]))); // px per ‰
+  const maxArea = 40_000_000;
+  if ((x1 - x0) * (y1 - y0) * k * k > maxArea) k = Math.sqrt(maxArea / ((x1 - x0) * (y1 - y0)));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round((x1 - x0) * k));
+  c.height = Math.max(1, Math.round((y1 - y0) * k));
+  const ctx = c.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  for (const h of hit) {
+    ctx.drawImage(h.canvas, (h.box[1] - x0) * k, (h.box[0] - y0) * k, (h.box[3] - h.box[1]) * k, (h.box[2] - h.box[0]) * k);
+  }
+  return trimTransparent(c);
+}
+
 export function cropBox(src: HTMLCanvasElement, b: Box, padPermille = 0): HTMLCanvasElement {
   const [y0, x0, y1, x1] = b;
   const px = (v: number, n: number) => Math.round((Math.max(0, Math.min(1000, v)) / 1000) * n);

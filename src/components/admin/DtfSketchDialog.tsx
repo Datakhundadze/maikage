@@ -6,9 +6,9 @@ import { useToast } from "@/hooks/use-toast";
 import { addImageToDtf, MIN_GOOD_DPI } from "@/lib/dtf/dtf";
 import { openPdf, type PdfDoc } from "@/lib/dtf/pdfSplit";
 import {
-  PRODUCT_LABEL, SIDE_LABEL, PLACEMENT_LABEL, cropBox, draftFromAi, guessPrintLayer, listLayers, renderPrintRegion,
+  PRODUCT_LABEL, SIDE_LABEL, PLACEMENT_LABEL, cropBox, draftFromAi, guessPrintLayer, listLayers, pageImages, printFromImages, renderPrintRegion,
   parseSizes, readSketch, regroup, renderPageAt, saveJob, sizesText,
-  type DraftCard, type PdfLayer, type Placement, type Product,
+  type DraftCard, type PageImage, type PdfLayer, type Placement, type Product,
 } from "@/lib/dtf/sketch";
 
 // „ესკიზი → ბარათები" (2026-12-05): Keti's sketch PDF → AI reads the order
@@ -30,6 +30,8 @@ interface PageData {
   view: HTMLCanvasElement; // white background, for AI + sketch crops
   /** per card, per side: the print cut from the print layer at print resolution (null = none) */
   printImgs: (HTMLCanvasElement | null)[][];
+  /** raster images placed on the page (prints are usually these) */
+  images: PageImage[];
   cards: DraftCard[];
 }
 
@@ -43,11 +45,19 @@ function thumb(c: HTMLCanvasElement, side = 360): string {
   return t.toDataURL("image/png");
 }
 
-async function renderPrints(doc: PdfDoc, page: number, cards: DraftCard[], layers: string[] | null) {
+/** per card side: embedded image(s) inside the AI print box; else the print layer (if any) */
+async function renderPrints(doc: PdfDoc, page: number, cards: DraftCard[], layers: string[] | null, images: PageImage[]) {
   const out: (HTMLCanvasElement | null)[][] = [];
   for (const c of cards) {
     const row: (HTMLCanvasElement | null)[] = [];
-    for (const sd of c.sides) row.push(layers && sd.print_box ? await renderPrintRegion(doc, page, sd.print_box, layers) : null);
+    for (const sd of c.sides) {
+      let img: HTMLCanvasElement | null = null;
+      if (sd.print_box) {
+        img = printFromImages(images, sd.print_box);
+        if (!img && layers) img = await renderPrintRegion(doc, page, sd.print_box, layers);
+      }
+      row.push(img);
+    }
     out.push(row);
   }
   return out;
@@ -86,9 +96,10 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
           const view = await renderPageAt(doc, p, VIEW_DPI, { white: true });
           const ai = await readSketch(view);
           const cards = ai.map(draftFromAi);
-          if (pl) setStatus(`გვერდი ${p} — პრინტები იჭრება…`);
-          const printImgs = await renderPrints(doc, p, cards, pl ? pl.split(",") : null);
-          out.push({ page: p, view, printImgs, cards });
+          setStatus(`გვერდი ${p} — პრინტები იჭრება…`);
+          const images = await pageImages(doc, p).catch((e) => { console.warn("[dtf] images", e); return [] as PageImage[]; });
+          const printImgs = await renderPrints(doc, p, cards, pl ? pl.split(",") : null, images);
+          out.push({ page: p, view, printImgs, cards, images });
           setPages([...out]);
         }
         setStatus(null);
@@ -107,7 +118,7 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
     setStatus("პრინტების ფენა იხატება…");
     try {
       const next: PageData[] = [];
-      for (const pd of pages) next.push({ ...pd, printImgs: await renderPrints(doc, pd.page, pd.cards, id ? id.split(",") : null) });
+      for (const pd of pages) next.push({ ...pd, printImgs: await renderPrints(doc, pd.page, pd.cards, id ? id.split(",") : null, pd.images) });
       thumbs.current.clear();
       setPages(next);
     } finally {
@@ -174,7 +185,7 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
   }
 
   const nCards = pages.reduce((a, p) => a + p.cards.filter((c) => c.include).length, 0);
-  const hasPrints = !!printLayer;
+  const hasPrints = !!printLayer || pages.some((p) => p.images.length > 0);
 
   return (
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
@@ -195,7 +206,7 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
             {layers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           {!hasPrints && !status && (
-            <span className="text-xs text-amber-600">PDF-ში პრინტები ცალკე ფენაზე არ არის — ბარათები შეინახება, საბეჭდ ფაილს მერე დაამატებ ბარათზე.</span>
+            <span className="text-xs text-amber-600">PDF-ში ჩასმული სურათები ვერ ვიპოვე — ბარათები შეინახება, საბეჭდ ფაილს მერე დაამატებ ბარათზე.</span>
           )}
         </div>
         {status && <p className="text-sm text-muted-foreground">{status}</p>}
