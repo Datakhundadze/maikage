@@ -27,6 +27,7 @@ import {
 } from "@/lib/dtf/dtf";
 import DtfAddImageDialog from "@/components/admin/DtfAddImageDialog";
 import DtfSheetEditor from "@/components/admin/DtfSheetEditor";
+import DtfPdfDialog from "@/components/admin/DtfPdfDialog";
 
 // Admin „DTF" tab — the shop's "mini Corel" (2026-12-02).
 // Queue of print files (site orders via the print package's „DTF რიგში" button,
@@ -61,6 +62,7 @@ export default function AdminDtf() {
   const [pending, setPending] = useState<File[]>([]);
   const [pendingTotal, setPendingTotal] = useState(0);
   const [dragOver, setDragOver] = useState(false);
+  const [pdfQueue, setPdfQueue] = useState<File[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -117,10 +119,15 @@ export default function AdminDtf() {
   // picked files go through the add dialog one by one (background, size, client)
   function onUpload(files: FileList | null) {
     if (!files?.length) return;
-    const ok = Array.from(files).filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type));
-    if (ok.length < files.length) toast({ title: "მხოლოდ PNG / JPG / WEBP სურათები", variant: "destructive" });
-    setPending(ok);
-    setPendingTotal(ok.length);
+    const all = Array.from(files);
+    const imgs = all.filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type));
+    const pdfs = all.filter((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
+    if (imgs.length + pdfs.length < all.length) toast({ title: "მხოლოდ PNG / JPG / WEBP სურათები ან PDF", variant: "destructive" });
+    if (imgs.length) {
+      setPending(imgs);
+      setPendingTotal(imgs.length);
+    }
+    if (pdfs.length) setPdfQueue(pdfs);
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -186,16 +193,16 @@ export default function AdminDtf() {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold mr-auto">DTF — ფურცლის მომზადება</h2>
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden" onChange={(e) => onUpload(e.target.files)} />
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple className="hidden" onChange={(e) => onUpload(e.target.files)} />
         <Button size="default" className="gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-          <Upload className="h-4 w-4" /> ფაილის ატვირთვა (ფლეშკა / ტელეფონი / კომპი)
+          <Upload className="h-4 w-4" /> ფაილის ატვირთვა — სურათი ან PDF
         </Button>
         <Button variant="ghost" size="sm" className="gap-1.5" onClick={load} disabled={loading}>
           <RefreshCw className="h-4 w-4" /> განახლება
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        საიტის შეკვეთა რიგში ემატება შეკვეთის „საბეჭდი პაკეტიდან" ღილაკით „DTF რიგში"; Messenger / Instagram / WhatsApp-ის ფოტო — „შეტყობინებების" ჩატიდან, ფოტოს ქვეშ ღილაკით „DTF". ფლეშკიდან, ტელეფონიდან ან სხვა კომპიდან — ღილაკი „ფაილის ატვირთვა" ან ფაილი პირდაპირ ჩააგდე ამ გვერდზე (PNG / JPG; ფონის მოხსნა იქვე).
+        საიტის შეკვეთა რიგში ემატება შეკვეთის „საბეჭდი პაკეტიდან" ღილაკით „DTF რიგში"; Messenger / Instagram / WhatsApp-ის ფოტო — „შეტყობინებების" ჩატიდან, ფოტოს ქვეშ ღილაკით „DTF". ფლეშკიდან, ტელეფონიდან ან სხვა კომპიდან — ღილაკი „ფაილის ატვირთვა" ან ფაილი პირდაპირ ჩააგდე ამ გვერდზე (PNG / JPG — ფონის მოხსნა იქვე; PDF — რამდენიმე შეკვეთა ერთად, ყოველი ნახატი ცალკე დაემატება თავისი ზომით).
       </p>
 
       {/* queue */}
@@ -347,6 +354,16 @@ export default function AdminDtf() {
         )}
       </div>
 
+      {pdfQueue.length > 0 && (
+        <DtfPdfDialog
+          open
+          file={pdfQueue[0]}
+          onOpenChange={(o) => {
+            if (!o) setPdfQueue((q) => q.slice(1));
+          }}
+          onAdded={load}
+        />
+      )}
       <DtfAddImageDialog
         open={pending.length > 0}
         onOpenChange={(o) => {
