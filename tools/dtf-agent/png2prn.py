@@ -17,8 +17,9 @@ Edges (the DTF "white border" problem):
     by more than `keep` x the local half-thickness — thin text / lines keep a white core instead of
     losing it. Parts of the design that are white only (no colour on top) are not choked — there
     the white ink is the colour. No white under pixels below 50% opacity. White at 600 DPI.
-  * DEFAULTS chosen by the shop on pressed tests (03.12.2026): choke 0 (white under the whole
-    design), colour variant A (SWOP relative colorimetric), white moved up 0.30 mm.
+  * DEFAULTS chosen by the shop on pressed tests: colour variant A (SWOP relative colorimetric,
+    03.12.2026); TEST4 05.12.2026 → block G: white moved up 0.35 mm + white choke 0.20 mm (A–D
+    without choke still showed a thin white rim on the top/left edges).
   * WHITE OFFSET: the printer lays white ~0.3 mm lower than colour (measured 02.12) -> the white
     map is moved up by WHITE_UP_MM (and right by WHITE_RIGHT_MM).
 
@@ -75,7 +76,8 @@ def pack(codes):
 
 # Printer-specific white/colour misregistration, measured 02.12.2026 on a pressed test (TEST2,
 # blue shirt): white printed ~0.3 mm LOWER than colour -> white is moved up by this much.
-WHITE_UP_MM = 0.30
+WHITE_UP_MM = 0.35
+WHITE_CHOKE_MM = 0.20  # pressed test TEST4, block G (05.12.2026)
 WHITE_RIGHT_MM = 0.0
 
 
@@ -194,7 +196,7 @@ def convert(png, out=None, wcm=None, hcm=None, **kw):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('png', nargs='+')
-    ap.add_argument('--choke', type=float, default=0.0, help='white choke, mm (0 = off)')
+    ap.add_argument('--choke', type=float, default=WHITE_CHOKE_MM, help=f'white choke, mm (default {WHITE_CHOKE_MM}; 0 = off)')
     ap.add_argument('--keep', type=float, default=0.5)
     ap.add_argument('--perceptual', action='store_true')
     ap.add_argument('--sat', type=float, default=1.0)
