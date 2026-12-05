@@ -56,7 +56,7 @@ def load_cfg():
         "out_dir": os.path.expandvars(a.get("out_dir", os.path.join(desk, "DTF"))),
         "drop_dir": os.path.expandvars(a.get("drop_dir", os.path.join(desk, "DTF_ატვირთვა"))),
         "poll": max(5, int(a.get("poll_seconds", "15"))),
-        "choke": float(p.get("choke_mm", "0")),
+        "choke": float(p.get("choke_mm", str(P.WHITE_CHOKE_MM))),
         "up": float(p.get("white_up_mm", str(P.WHITE_UP_MM))),
         "right": float(p.get("white_right_mm", str(P.WHITE_RIGHT_MM))),
     }
