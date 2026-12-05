@@ -6,9 +6,9 @@ import { useToast } from "@/hooks/use-toast";
 import { addImageToDtf, MIN_GOOD_DPI } from "@/lib/dtf/dtf";
 import { openPdf, type PdfDoc } from "@/lib/dtf/pdfSplit";
 import {
-  PRODUCT_LABEL, SIDE_LABEL, PLACEMENT_LABEL, cropBox, draftFromAi, guessPrintLayer, listLayers, pageImages, printFromImages, renderPrintRegion,
+  PRODUCT_LABEL, SIDE_LABEL, PLACEMENT_LABEL, cropBox, draftFromAi, guessPrintLayer, refineCard, listLayers, pageImages, printFromImages, renderPrintRegion,
   parseSizes, readSketch, regroup, renderPageAt, saveJob, sizesText,
-  type DraftCard, type PageImage, type PdfLayer, type Placement, type Product,
+  type AiCard, type DraftCard, type PageImage, type PdfLayer, type Placement, type Product,
 } from "@/lib/dtf/sketch";
 
 // „ესკიზი → ბარათები" (2026-12-05): Keti's sketch PDF → AI reads the order
@@ -95,7 +95,20 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
           setStatus(`გვერდი ${p} / ${doc.numPages} — AI კითხულობს ესკიზს…`);
           const view = await renderPageAt(doc, p, VIEW_DPI, { white: true });
           const ai = await readSketch(view);
-          const cards = ai.map(draftFromAi);
+          // zoom pass: every card read again, enlarged (4 at a time)
+          const refined: AiCard[] = new Array(ai.length);
+          let done = 0;
+          setStatus(`გვერდი ${p} — ბარათები იკითხება დეტალურად (0 / ${ai.length})…`);
+          const queue = ai.map((c, i) => [c, i] as const);
+          await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
+            for (let next = queue.shift(); next; next = queue.shift()) {
+              refined[next[1]] = await refineCard(doc, p, next[0]);
+              if (cancelled) return;
+              setStatus(`გვერდი ${p} — ბარათები იკითხება დეტალურად (${++done} / ${ai.length})…`);
+            }
+          }));
+          if (cancelled) return;
+          const cards = refined.map(draftFromAi);
           setStatus(`გვერდი ${p} — პრინტები იჭრება…`);
           const images = await pageImages(doc, p).catch((e) => { console.warn("[dtf] images", e); return [] as PageImage[]; });
           const printImgs = await renderPrints(doc, p, cards, pl ? pl.split(",") : null, images);

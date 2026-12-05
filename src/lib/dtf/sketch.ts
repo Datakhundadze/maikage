@@ -150,15 +150,15 @@ export const sizesText = (s: SizeQty[]) => s.map((x) => `${x.size}-${x.qty}`).jo
 // ─── AI card reading ───────────────────────────────────────────────────────
 
 export type Box = [number, number, number, number]; // ymin, xmin, ymax, xmax · 0–1000
-export interface AiSide { side?: string; placement?: string; print_box?: number[]; width_fraction?: number; note?: string }
+export interface AiSide { side?: string; placement?: string; print_box?: number[]; width_fraction?: number; note?: string; sizes?: { size?: string; qty?: number }[] }
 export interface AiCard {
   box?: number[]; product?: string; color?: string; quality?: string | null;
   sizes?: { size?: string; qty?: number }[]; total_qty?: number | null;
   sides?: AiSide[]; client?: string | null; notes?: string | null;
 }
 
-export async function readSketch(page: HTMLCanvasElement): Promise<AiCard[]> {
-  const s = Math.min(1, 2400 / Math.max(page.width, page.height));
+export async function readSketch(page: HTMLCanvasElement, mode: "page" | "card" = "page"): Promise<AiCard[]> {
+  const s = Math.min(1, (mode === "card" ? 1800 : 2400) / Math.max(page.width, page.height));
   const c = document.createElement("canvas");
   c.width = Math.round(page.width * s);
   c.height = Math.round(page.height * s);
@@ -167,7 +167,7 @@ export async function readSketch(page: HTMLCanvasElement): Promise<AiCard[]> {
   x.fillRect(0, 0, c.width, c.height);
   x.drawImage(page, 0, 0, c.width, c.height);
   const image = c.toDataURL("image/jpeg", 0.88);
-  const { data, error } = await supabase.functions.invoke("dtf-sketch", { body: { image } });
+  const { data, error } = await supabase.functions.invoke("dtf-sketch", { body: { image, mode } });
   if (error) {
     let msg = error.message;
     try { msg = (await (error as { context?: Response }).context?.json())?.error ?? msg; } catch { /* keep */ }
@@ -175,6 +175,48 @@ export async function readSketch(page: HTMLCanvasElement): Promise<AiCard[]> {
   }
   if (data?.error) throw new Error(data.error);
   return Array.isArray(data?.cards) ? data.cards : [];
+}
+
+/** Render one box of the page on white, long side ≈ px (for the card zoom pass). */
+export async function renderBoxWhite(doc: PdfDoc, pageNo: number, b: Box, px = 1800): Promise<HTMLCanvasElement> {
+  const page = await doc.getPage(pageNo);
+  const base = page.getViewport({ scale: 1 });
+  const bw = ((b[3] - b[1]) / 1000) * base.width, bh = ((b[2] - b[0]) / 1000) * base.height;
+  const scale = px / Math.max(bw, bh, 1);
+  const viewport = page.getViewport({ scale, offsetX: -((b[1] / 1000) * base.width) * scale, offsetY: -((b[0] / 1000) * base.height) * scale });
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.ceil(bw * scale));
+  c.height = Math.max(1, Math.ceil(bh * scale));
+  await page.render({ canvasContext: c.getContext("2d")!, viewport, background: "#ffffff" }).promise;
+  page.cleanup?.();
+  return c;
+}
+
+/**
+ * Card zoom pass: read ONE card again from an enlarged crop (small sketches are
+ * misread on the whole page). Boxes come back relative to the crop → mapped to
+ * the page. On any failure the page-pass card is kept.
+ */
+export async function refineCard(doc: PdfDoc, pageNo: number, card: AiCard): Promise<AiCard> {
+  const box = validBox(card.box);
+  if (!box) return card;
+  const pad = 15; // ‰ — a bit of context around the card
+  const b: Box = [Math.max(0, box[0] - pad), Math.max(0, box[1] - pad), Math.min(1000, box[2] + pad), Math.min(1000, box[3] + pad)];
+  try {
+    const crop = await renderBoxWhite(doc, pageNo, b);
+    const [r] = await readSketch(crop, "card");
+    if (!r) return card;
+    const toPage = (v: unknown): number[] | undefined => {
+      const bb = validBox(v);
+      if (!bb) return undefined;
+      const h = b[2] - b[0], w = b[3] - b[1];
+      return [b[0] + (bb[0] / 1000) * h, b[1] + (bb[1] / 1000) * w, b[0] + (bb[2] / 1000) * h, b[1] + (bb[3] / 1000) * w];
+    };
+    return { ...r, box: card.box, sides: (r.sides ?? []).map((sd) => ({ ...sd, print_box: toPage(sd.print_box) })) };
+  } catch (e) {
+    console.warn("[dtf] card zoom failed", e);
+    return card;
+  }
 }
 
 export function validBox(b: unknown): Box | null {
@@ -198,7 +240,7 @@ export interface DraftCard {
   total_qty: number | null;
   client: string;
   notes: string;
-  sides: (JobSide & { print_box: Box | null })[];
+  sides: (JobSide & { print_box: Box | null; sizes?: SizeQty[] })[];
 }
 
 export function draftFromAi(c: AiCard): DraftCard {
@@ -216,14 +258,22 @@ export function draftFromAi(c: AiCard): DraftCard {
     const placement = (PLACEMENTS.includes(s.placement as Placement) ? s.placement : "other") as Placement;
     const wf = typeof s.width_fraction === "number" && s.width_fraction > 0 && s.width_fraction <= 1 ? s.width_fraction : null;
     const note = s.note ?? null;
-    return { side, placement, width_fraction: wf, note, print_box: validBox(s.print_box), groups: sideGroups(product, side, placement, wf, note, sizes, total) };
+    // a print on only some sizes (e.g. back only on the two-sided ones)
+    const own = (s.sizes ?? [])
+      .filter((x) => x && typeof x.size === "string" && Number(x.qty) > 0)
+      .map((x) => ({ size: normSize(String(x.size)), qty: Math.round(Number(x.qty)) }));
+    const sz = own.length ? own : sizes;
+    const tot = own.length ? own.reduce((a, x) => a + x.qty, 0) : total;
+    return { side, placement, width_fraction: wf, note, print_box: validBox(s.print_box), sizes: own.length ? own : undefined, groups: sideGroups(product, side, placement, wf, note, sz, tot) };
   });
   return d;
 }
 
 /** Recompute the size groups after the sizes / product / placement were edited. */
 export function regroup(d: DraftCard): DraftCard {
-  return { ...d, sides: d.sides.map((s) => ({ ...s, groups: sideGroups(d.product, s.side, s.placement, s.width_fraction, s.note, d.sizes, d.total_qty) })) };
+  return { ...d, sides: d.sides.map((s) => ({ ...s, groups: s.sizes?.length
+    ? sideGroups(d.product, s.side, s.placement, s.width_fraction, s.note, s.sizes, s.sizes.reduce((a, x) => a + x.qty, 0))
+    : sideGroups(d.product, s.side, s.placement, s.width_fraction, s.note, d.sizes, d.total_qty) })) };
 }
 
 // ─── PDF layers (Corel layer → optional content group) ─────────────────────

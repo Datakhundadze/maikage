@@ -1,6 +1,6 @@
 // DTF sketch reader (2026-12-05).
 //
-// POST /functions/v1/dtf-sketch   body: { image: "data:image/jpeg;base64,…" }
+// POST /functions/v1/dtf-sketch   body: { image: "data:image/jpeg;base64,…", mode?: "page" | "card" }
 //
 // Keti lays walk-in / Messenger orders out on one Corel page: garment mock-ups
 // (front / back) with hand-typed notes — sizes × qty, colour, "only front",
@@ -49,6 +49,34 @@ const PROMPT = `შენ ხარ DTF საბეჭდი სახელო
 წარწერა ეკუთვნის იმ ნახატს, რომელთანაც ყველაზე ახლოსაა. არაფერი გამოიგონო.
 დააბრუნე მხოლოდ JSON: {"cards":[...]} — markdown-ის გარეშე.`;
 
+// Second pass (2026-12-05): ONE card, cropped from the page and enlarged, so
+// small sketches (a 2 cm sweatshirt drawing) are read correctly — sizes, which
+// side each print is on, and tight print boxes.
+const CARD_PROMPT = `შენ ხარ DTF საბეჭდი სახელოსნოს ასისტენტი. სურათზე არის ᲔᲠᲗᲘ შეკვეთის ესკიზი (გადიდებული ამონაჭერი Corel-ის გვერდიდან): ტანსაცმელი წინიდან და/ან ზურგიდან, პრინტებით, და მისი წარწერები (ზომები, რაოდენობები, შენიშვნები). კიდეებზე შეიძლება ჩანდეს მეზობელი შეკვეთის ნაწილი — ის არ ჩათვალო.
+
+ყურადღებით:
+- „წინ" / „ზურგზე" წარწერები აჩვენებს, რომელი ნახატია წინა და რომელი უკანა მხარე. ყოველი ხედის ყოველი პრინტი ცალკე ჩაწერე (წინ პატარა ლოგო + ზურგზე დიდი წარწერა = 2 ელემენტი).
+- პატარა ლოგო მკერდზე/გულთან = "chest", მაშინაც კი თუ ფერადია.
+- რაოდენობები და ზომები ზუსტად ისე, როგორც წერია. თუ წერია, მაგ., „ორმხრივი M 6, S 3" და „ცალმხრივი 1 ცალი 2XL (მხოლოდ წინ)", ჩაწერე sizes = M 6, S 3, 2XL 1 და notes-ში — რომელია მხოლოდ წინ.
+- print_box ზუსტად პრინტზე, არა მთელ მაისურზე.
+
+დააბრუნე ერთი ობიექტი:
+{"product": "tshirt"|"hoodie"|"sweatshirt"|"longsleeve"|"polo"|"kit"|"cap"|"bag"|"other",
+ "color": ფერი ქართულად,
+ "quality": მოდელი/ხარისხი თუ წერია, თორემ null,
+ "sizes": [{"size":"S","qty":3}, ...]  („XXL" → "2XL"),
+ "total_qty": რიცხვი ან null,
+ "sides": [{"side":"front"|"back"|"sleeve"|"other",
+            "placement":"full"|"chest"|"neck"|"number"|"other",
+            "print_box":[ymin,xmin,ymax,xmax] 0–1000 ამ სურათის მიმართ,
+            "width_fraction": პრინტის სიგანე / ტანის სიგანე (მხრიდან მხრამდე), 0–1,
+            "note": მოკლე აღწერა,
+            "sizes": მხოლოდ თუ ეს პრინტი ყველა ზომაზე არ იბეჭდება — რომელ ზომებზე და რამდენი (მაგ. ზურგი მხოლოდ ორმხრივებზე: [{"size":"M","qty":6},{"size":"S","qty":3}]), თორემ არ ჩაწერო}],
+ "client": კლიენტი/ტელეფონი ან null,
+ "notes": დანარჩენი წარწერები მოკლედ ან null}
+„მხოლოდ წინ" → მისი ზურგი არ ჩაწერო. „ა3/A3" → note-ში "A3". არაფერი გამოიგონო.
+დააბრუნე მხოლოდ JSON, markdown-ის გარეშე.`;
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
@@ -82,8 +110,11 @@ serve(async (req) => {
   if (!isAdmin) return json({ error: "Admin role required" }, 403);
 
   let image = "";
+  let mode = "page";
   try {
-    image = (await req.json())?.image ?? "";
+    const body = await req.json();
+    image = body?.image ?? "";
+    if (body?.mode === "card") mode = "card";
   } catch { /* handled below */ }
   if (typeof image !== "string" || image.length > MAX_IMAGE_CHARS || !/^data:image\/(png|jpeg|webp);base64,/.test(image)) {
     return json({ error: "image (data URL, png/jpeg/webp) is required" }, 400);
@@ -92,7 +123,7 @@ serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
   const log = (success: boolean, errorCode: string | null) =>
     admin.from("ai_calls").insert({
-      action: "dtf-sketch", model: MODEL, user_id: user.id, session_id: null, is_guest: false,
+      action: mode === "card" ? "dtf-sketch-card" : "dtf-sketch", model: MODEL, user_id: user.id, session_id: null, is_guest: false,
       success, duration_ms: Date.now() - started, error_code: errorCode,
     }).then(({ error }) => { if (error) console.error("[dtf-sketch] ai_calls insert", error); });
 
@@ -104,7 +135,7 @@ serve(async (req) => {
         model: MODEL,
         messages: [{
           role: "user",
-          content: [{ type: "text", text: PROMPT }, { type: "image_url", image_url: { url: image } }],
+          content: [{ type: "text", text: mode === "card" ? CARD_PROMPT : PROMPT }, { type: "image_url", image_url: { url: image } }],
         }],
       }),
     });
@@ -119,7 +150,9 @@ serve(async (req) => {
     const content = data?.choices?.[0]?.message?.content;
     const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((p: { text?: string }) => p?.text ?? "").join("") : "";
     const parsed = parseJson(text) as { cards?: unknown };
-    const cards = Array.isArray(parsed?.cards) ? parsed.cards : [];
+    const cards = mode === "card"
+      ? (parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (Array.isArray(parsed.cards) ? parsed.cards.slice(0, 1) : [parsed]) : [])
+      : Array.isArray(parsed?.cards) ? parsed.cards : [];
     await log(true, null);
     return json({ cards, model: MODEL });
   } catch (e) {
