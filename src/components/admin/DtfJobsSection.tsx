@@ -12,7 +12,7 @@ import DtfSketchDialog from "@/components/admin/DtfSketchDialog";
 // press operator sees garment, colour, quality, sizes and the print size of
 // every print, with the print files linked to the card.
 
-const CHECKER = "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%) 50% / 10px 10px";
+const CHECKER = "repeating-conic-gradient(#8f96a0 0% 25%, #a7adb6 0% 50%) 50% / 10px 10px";
 const ITEM_STATUS: Record<string, string> = { queued: "რიგშია", placed: "ფურცელზეა", printed: "დაიბეჭდა" };
 
 interface Props {

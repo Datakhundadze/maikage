@@ -150,7 +150,7 @@ export const sizesText = (s: SizeQty[]) => s.map((x) => `${x.size}-${x.qty}`).jo
 // ─── AI card reading ───────────────────────────────────────────────────────
 
 export type Box = [number, number, number, number]; // ymin, xmin, ymax, xmax · 0–1000
-export interface AiSide { side?: string; placement?: string; print_box?: number[]; width_fraction?: number; note?: string; sizes?: { size?: string; qty?: number }[] }
+export interface AiSide { side?: string; placement?: string; print_box?: number[]; raw_box?: unknown; width_fraction?: number; note?: string; sizes?: { size?: string; qty?: number }[] }
 export interface AiCard {
   box?: number[]; product?: string; color?: string; quality?: string | null;
   sizes?: { size?: string; qty?: number }[]; total_qty?: number | null;
@@ -204,25 +204,47 @@ export async function refineCard(doc: PdfDoc, pageNo: number, card: AiCard): Pro
   const b: Box = [Math.max(0, box[0] - pad), Math.max(0, box[1] - pad), Math.min(1000, box[2] + pad), Math.min(1000, box[3] + pad)];
   try {
     const crop = await renderBoxWhite(doc, pageNo, b);
+    const k = Math.min(1, 1800 / Math.max(crop.width, crop.height)); // same scaling as readSketch
+    const sent = { w: Math.round(crop.width * k), h: Math.round(crop.height * k) };
     const [r] = await readSketch(crop, "card");
     if (!r) return card;
     const toPage = (v: unknown): number[] | undefined => {
-      const bb = validBox(v);
-      if (!bb) return undefined;
+      const bb = validBox(v, { w: sent.w, h: sent.h });
+      if (!bb) {
+        if (v != null) console.warn("[dtf] card zoom: unreadable print box", v);
+        return undefined;
+      }
       const h = b[2] - b[0], w = b[3] - b[1];
       return [b[0] + (bb[0] / 1000) * h, b[1] + (bb[1] / 1000) * w, b[0] + (bb[2] / 1000) * h, b[1] + (bb[3] / 1000) * w];
     };
-    return { ...r, box: card.box, sides: (r.sides ?? []).map((sd) => ({ ...sd, print_box: toPage(sd.print_box) })) };
+    return { ...r, box: card.box, sides: (r.sides ?? []).map((sd) => ({ ...sd, raw_box: sd.print_box, print_box: toPage(sd.print_box) })) };
   } catch (e) {
     console.warn("[dtf] card zoom failed", e);
     return card;
   }
 }
 
-export function validBox(b: unknown): Box | null {
-  if (!Array.isArray(b) || b.length !== 4 || !b.every((v) => typeof v === "number" && isFinite(v))) return null;
-  const [y0, x0, y1, x1] = b.map((v) => Math.max(0, Math.min(1000, v)));
-  return y1 - y0 > 5 && x1 - x0 > 5 ? [y0, x0, y1, x1] : null;
+/**
+ * AI box → [ymin, xmin, ymax, xmax] in ‰. Accepts the asked format, an object
+ * {ymin, xmin, ymax, xmax} / {y0, x0, y1, x1}, numeric strings, and pixel
+ * coordinates of the sent image (some answers come back in px) when `px` is given.
+ */
+export function validBox(b: unknown, px?: { w: number; h: number }): Box | null {
+  let a: unknown = b;
+  if (a && typeof a === "object" && !Array.isArray(a)) {
+    const o = a as Record<string, unknown>;
+    a = [o.ymin ?? o.y0 ?? o.top, o.xmin ?? o.x0 ?? o.left, o.ymax ?? o.y1 ?? o.bottom, o.xmax ?? o.x1 ?? o.right];
+  }
+  if (!Array.isArray(a) || a.length !== 4) return null;
+  let v = a.map((x) => (typeof x === "string" ? parseFloat(x) : x));
+  if (!v.every((x) => typeof x === "number" && isFinite(x))) return null;
+  if (px && v.some((x) => (x as number) > 1000)) {
+    v = [((v[0] as number) / px.h) * 1000, ((v[1] as number) / px.w) * 1000, ((v[2] as number) / px.h) * 1000, ((v[3] as number) / px.w) * 1000];
+  } else if (v.every((x) => (x as number) >= 0 && (x as number) <= 1) && v.some((x) => (x as number) > 0)) {
+    v = v.map((x) => (x as number) * 1000); // 0–1 fractions
+  }
+  const [y0, x0, y1, x1] = (v as number[]).map((x) => Math.max(0, Math.min(1000, x)));
+  return y1 - y0 > 1 && x1 - x0 > 1 ? [y0, x0, y1, x1] : null;
 }
 
 const PRODUCTS = Object.keys(PRODUCT_LABEL) as Product[];
@@ -241,6 +263,8 @@ export interface DraftCard {
   client: string;
   notes: string;
   sides: (JobSide & { print_box: Box | null; sizes?: SizeQty[] })[];
+  /** the AI's own answer for this card's prints (kept in dtf_jobs.ai for diagnosis) */
+  raw_sides?: unknown;
 }
 
 export function draftFromAi(c: AiCard): DraftCard {
@@ -251,7 +275,7 @@ export function draftFromAi(c: AiCard): DraftCard {
   const total = typeof c.total_qty === "number" && c.total_qty > 0 ? Math.round(c.total_qty) : sizes.reduce((a, s) => a + s.qty, 0) || null;
   const d: DraftCard = {
     include: true, box: validBox(c.box), product, color: c.color ?? "", quality: c.quality ?? "",
-    sizes, total_qty: total, client: c.client ?? "", notes: c.notes ?? "", sides: [],
+    sizes, total_qty: total, client: c.client ?? "", notes: c.notes ?? "", sides: [], raw_sides: c.sides,
   };
   d.sides = (c.sides ?? []).map((s) => {
     const side = (SIDES.includes(s.side as Side) ? s.side : "other") as Side;
@@ -562,7 +586,7 @@ export async function saveJob(d: DraftCard, sketch: HTMLCanvasElement | null, so
     source_name: sourceName || null, page, sketch_path, product: d.product, color: d.color || null,
     quality: d.quality || null, sizes: d.sizes, total_qty: d.total_qty, client: d.client || null, notes: d.notes || null,
     sides: d.sides.map(({ side, placement, width_fraction, note, groups }) => ({ side, placement, width_fraction, note, groups })),
-    ai: { box: d.box, sides: d.sides.map((s) => s.print_box) },
+    ai: { box: d.box, sides: d.sides.map((s) => s.print_box), raw_sides: d.raw_sides ?? null },
   }).select("id").single();
   if (error) throw error;
   return data.id as string;

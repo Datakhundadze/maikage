@@ -36,7 +36,7 @@ import DtfJobsSection from "@/components/admin/DtfJobsSection";
 // sheets (≤ 1 m) → „ბეჭდვაზე გაგზავნა". The shop-PC agent renders "ready"
 // sheets into the printer file.
 
-const CHECKER = "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%) 50% / 12px 12px";
+const CHECKER = "repeating-conic-gradient(#8f96a0 0% 25%, #a7adb6 0% 50%) 50% / 12px 12px";
 
 const STATUS_LABELS: Record<DtfSheet["status"], string> = {
   draft: "დრაფტი",

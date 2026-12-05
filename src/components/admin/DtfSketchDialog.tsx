@@ -15,7 +15,7 @@ import {
 // cards → staff checks / fixes them → cards are saved (dtf_jobs) and, when the
 // PDF has a print layer, every print goes to the DTF queue per size group.
 
-const CHECKER = "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%) 50% / 12px 12px";
+const CHECKER = "repeating-conic-gradient(#8f96a0 0% 25%, #a7adb6 0% 50%) 50% / 12px 12px";
 const VIEW_DPI = 110;
 
 interface Props {
