@@ -15,7 +15,7 @@ import { MIN_GOOD_DPI, SHEET_MAX_LENGTH_CM, SHEET_WIDTH_CM, type DtfItem, type D
 // the layout stores the axis-aligned bounding box (x/y/w/h, used for overlaps
 // and by the printing-PC agent) plus img_w_cm / img_h_cm / rotation.
 
-const CHECKER = "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%) 50% / 12px 12px";
+const CHECKER = "repeating-conic-gradient(#8f96a0 0% 25%, #a7adb6 0% 50%) 50% / 12px 12px";
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const norm = (deg: number) => ((Math.round(deg) % 360) + 360) % 360;
