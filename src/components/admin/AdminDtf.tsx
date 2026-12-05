@@ -28,6 +28,7 @@ import {
 import DtfAddImageDialog from "@/components/admin/DtfAddImageDialog";
 import DtfSheetEditor from "@/components/admin/DtfSheetEditor";
 import DtfPdfDialog from "@/components/admin/DtfPdfDialog";
+import DtfJobsSection from "@/components/admin/DtfJobsSection";
 
 // Admin „DTF" tab — the shop's "mini Corel" (2026-12-02).
 // Queue of print files (site orders via the print package's „DTF რიგში" button,
@@ -63,6 +64,7 @@ export default function AdminDtf() {
   const [pendingTotal, setPendingTotal] = useState(0);
   const [dragOver, setDragOver] = useState(false);
   const [pdfQueue, setPdfQueue] = useState<File[]>([]);
+  const [jobsKey, setJobsKey] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,6 +79,7 @@ export default function AdminDtf() {
       const map: Record<string, string> = {};
       for (const i of q) map[i.file_path] = thumbs[thumbPath(i.file_path)] ?? full[i.file_path];
       setUrls(map);
+      setJobsKey((k) => k + 1);
     } catch (e) {
       toast({ title: "DTF რიგი ვერ ჩაიტვირთა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
     } finally {
@@ -204,6 +207,9 @@ export default function AdminDtf() {
       <p className="text-sm text-muted-foreground">
         საიტის შეკვეთა რიგში ემატება შეკვეთის „საბეჭდი პაკეტიდან" ღილაკით „DTF რიგში"; Messenger / Instagram / WhatsApp-ის ფოტო — „შეტყობინებების" ჩატიდან, ფოტოს ქვეშ ღილაკით „DTF". ფლეშკიდან, ტელეფონიდან ან სხვა კომპიდან — ღილაკი „ფაილის ატვირთვა" ან ფაილი პირდაპირ ჩააგდე ამ გვერდზე (PNG / JPG — ფონის მოხსნა იქვე; PDF — რამდენიმე შეკვეთა ერთად, ყოველი ნახატი ცალკე დაემატება თავისი ზომით).
       </p>
+
+      {/* sketch cards (Keti's PDF) */}
+      <DtfJobsSection reloadKey={jobsKey} onQueueChanged={load} />
 
       {/* queue */}
       <div className="rounded-lg border border-border">

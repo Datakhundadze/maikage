@@ -1,0 +1,347 @@
+// DTF sketch jobs (2026-12-05).
+//
+// Keti sends one Corel PDF page with several walk-in / Messenger orders drawn
+// on garment mock-ups, with typed notes (sizes × qty, colour, "only front",
+// "A3 on the back"…). Here:
+//   1. the page is read by AI (edge function dtf-sketch) → order cards,
+//   2. print sizes come from the shop's size table (printWidthCm),
+//   3. if the PDF has a separate PRINT layer (Corel layer → PDF optional
+//      content group) the prints are cut from it at 300 DPI, per side and size
+//      group, and go to the DTF queue linked to the card (dtf_items.job_id).
+// The press operator sees each card with its sketch, garment, colour, sizes
+// and print sizes on the DTF page. Schema: migrations/20261205130000_dtf_jobs.sql
+
+import { supabase } from "@/integrations/supabase/client";
+import { DTF_BUCKET, SHEET_WIDTH_CM, signedUrls, thumbPath, type DtfItem } from "./dtf";
+import type { PdfDoc } from "./pdfSplit";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+export type Product = "tshirt" | "hoodie" | "sweatshirt" | "longsleeve" | "polo" | "kit" | "cap" | "bag" | "other";
+export type Placement = "full" | "chest" | "neck" | "number" | "other";
+export type Side = "front" | "back" | "sleeve" | "other";
+
+export const PRODUCT_LABEL: Record<Product, string> = {
+  tshirt: "მაისური", hoodie: "ჰუდი", sweatshirt: "სვიტერი", longsleeve: "გრძელსახელოიანი",
+  polo: "პოლო", kit: "სპორტული ფორმა", cap: "კეპი", bag: "ჩანთა", other: "სხვა",
+};
+export const SIDE_LABEL: Record<Side, string> = { front: "წინ", back: "ზურგზე", sleeve: "სახელოზე", other: "სხვა" };
+export const PLACEMENT_LABEL: Record<Placement, string> = {
+  full: "სრული", chest: "გულთან", neck: "კისერთან", number: "ნომერი", other: "სხვა",
+};
+
+export interface SizeQty { size: string; qty: number }
+export interface SideGroup { key: string; label: string; qty: number; width_cm: number }
+export interface JobSide {
+  side: Side;
+  placement: Placement;
+  width_fraction: number | null;
+  note: string | null;
+  groups: SideGroup[];
+}
+export interface DtfJob {
+  id: string;
+  created_at: string;
+  source_name: string | null;
+  page: number | null;
+  sketch_path: string | null;
+  product: Product | null;
+  color: string | null;
+  quality: string | null;
+  sizes: SizeQty[];
+  total_qty: number | null;
+  sides: JobSide[];
+  client: string | null;
+  notes: string | null;
+  status: "open" | "done" | "archived";
+}
+
+// ─── size table (David, 2026-12-05) ────────────────────────────────────────
+// front / back standard: XS–M 25 · L 27 · XL+ 28 · kids 20
+// chest / neck logo:     XS–M 7.5 · L+ 8 · kids 6
+// hoodie FRONT: never over A4 width (≈21 cm) — the pocket.
+// A print that is clearly small on the sketch → proportional to the garment.
+
+export function normSize(s: string): string {
+  const t = s.trim().toUpperCase().replace(/\s+/g, "");
+  if (/^(KID|KIDS|ბავშ)/i.test(s.trim())) return "KIDS";
+  const m = t.match(/^(\d)XL$/);
+  if (m) return `${m[1]}XL`;
+  const x = t.match(/^(X{2,5})L$/);
+  if (x) return `${x[1].length}XL`;
+  return t;
+}
+
+type Bucket = "kids" | "s" | "l" | "xl";
+function bucketOf(size: string): Bucket {
+  const s = normSize(size);
+  if (s === "KIDS" || /^\d{1,2}$/.test(s) || /^\d+-\d+$/.test(s)) return "kids";
+  if (s === "XS" || s === "S" || s === "M" || s === "XXS") return "s";
+  if (s === "L") return "l";
+  return "xl";
+}
+const BUCKET_LABEL: Record<Bucket, string> = { kids: "ბავშვის", s: "XS–M", l: "L", xl: "XL+" };
+const FULL_CM: Record<Bucket, number> = { kids: 20, s: 25, l: 27, xl: 28 };
+const LOGO_CM: Record<Bucket, number> = { kids: 6, s: 7.5, l: 8, xl: 8 };
+/** approx. garment body width (shoulder seam to shoulder seam), cm */
+const BODY_CM: Record<Bucket, number> = { kids: 40, s: 51, l: 55, xl: 59 };
+const HOODIE_FRONT_MAX_CM = 21;
+const CAP_CM = 9;
+/** below this share of the body width a "full" print is treated as deliberately small */
+const SMALL_FRACTION = 0.38;
+
+const r05 = (v: number) => Math.round(v * 2) / 2;
+
+export function printWidthCm(
+  product: Product | null, side: Side, placement: Placement, bucket: Bucket,
+  widthFraction: number | null, note: string | null,
+): number {
+  if (product === "cap") return CAP_CM;
+  const frac = widthFraction && widthFraction > 0 && widthFraction <= 1 ? widthFraction : null;
+  let w: number;
+  if (placement === "chest" || placement === "neck") {
+    w = LOGO_CM[bucket];
+  } else if (placement === "full") {
+    if (note && /A3|ა3/i.test(note)) w = SHEET_WIDTH_CM;
+    else if (frac !== null && frac < SMALL_FRACTION) w = r05(frac * BODY_CM[bucket]);
+    else w = FULL_CM[bucket];
+  } else {
+    w = frac !== null ? r05(frac * BODY_CM[bucket]) : FULL_CM[bucket];
+  }
+  if (product === "hoodie" && side === "front") w = Math.min(w, HOODIE_FRONT_MAX_CM);
+  return Math.max(3, Math.min(SHEET_WIDTH_CM, w));
+}
+
+/** Size groups of a side: sizes that get the same print width are merged. */
+export function sideGroups(
+  product: Product | null, side: Side, placement: Placement, widthFraction: number | null,
+  note: string | null, sizes: SizeQty[], totalQty: number | null,
+): SideGroup[] {
+  const list = sizes.filter((s) => s.qty > 0);
+  if (!list.length) {
+    return [{ key: "all", label: "ყველა ზომა", qty: Math.max(1, totalQty || 1), width_cm: printWidthCm(product, side, placement, "l", widthFraction, note) }];
+  }
+  const byWidth = new Map<number, { sizes: string[]; qty: number; bucket: Bucket }>();
+  for (const s of list) {
+    const b = bucketOf(s.size);
+    const w = printWidthCm(product, side, placement, b, widthFraction, note);
+    const g = byWidth.get(w) ?? { sizes: [], qty: 0, bucket: b };
+    g.sizes.push(normSize(s.size));
+    g.qty += s.qty;
+    byWidth.set(w, g);
+  }
+  return [...byWidth.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([w, g]) => ({ key: g.sizes.join("+"), label: g.sizes.join(", ") || BUCKET_LABEL[g.bucket], qty: g.qty, width_cm: w }));
+}
+
+export function parseSizes(text: string): SizeQty[] {
+  // "L-12, XL-4" · "M 6, S 3" · "2XL-1"
+  const out: SizeQty[] = [];
+  for (const part of text.split(/[,;\n]+/)) {
+    const m = part.trim().match(/^([A-Za-zა-ჰ0-9]+?)\s*[-–:x×\s]\s*(\d+)/);
+    if (m) out.push({ size: normSize(m[1]), qty: parseInt(m[2], 10) });
+  }
+  return out;
+}
+export const sizesText = (s: SizeQty[]) => s.map((x) => `${x.size}-${x.qty}`).join(", ");
+
+// ─── AI card reading ───────────────────────────────────────────────────────
+
+export type Box = [number, number, number, number]; // ymin, xmin, ymax, xmax · 0–1000
+export interface AiSide { side?: string; placement?: string; print_box?: number[]; width_fraction?: number; note?: string }
+export interface AiCard {
+  box?: number[]; product?: string; color?: string; quality?: string | null;
+  sizes?: { size?: string; qty?: number }[]; total_qty?: number | null;
+  sides?: AiSide[]; client?: string | null; notes?: string | null;
+}
+
+export async function readSketch(page: HTMLCanvasElement): Promise<AiCard[]> {
+  const s = Math.min(1, 2400 / Math.max(page.width, page.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(page.width * s);
+  c.height = Math.round(page.height * s);
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#fff";
+  x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(page, 0, 0, c.width, c.height);
+  const image = c.toDataURL("image/jpeg", 0.88);
+  const { data, error } = await supabase.functions.invoke("dtf-sketch", { body: { image } });
+  if (error) {
+    let msg = error.message;
+    try { msg = (await (error as { context?: Response }).context?.json())?.error ?? msg; } catch { /* keep */ }
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(data.error);
+  return Array.isArray(data?.cards) ? data.cards : [];
+}
+
+export function validBox(b: unknown): Box | null {
+  if (!Array.isArray(b) || b.length !== 4 || !b.every((v) => typeof v === "number" && isFinite(v))) return null;
+  const [y0, x0, y1, x1] = b.map((v) => Math.max(0, Math.min(1000, v)));
+  return y1 - y0 > 5 && x1 - x0 > 5 ? [y0, x0, y1, x1] : null;
+}
+
+const PRODUCTS = Object.keys(PRODUCT_LABEL) as Product[];
+const SIDES: Side[] = ["front", "back", "sleeve", "other"];
+const PLACEMENTS: Placement[] = ["full", "chest", "neck", "number", "other"];
+
+/** Normalised card for review (before saving). */
+export interface DraftCard {
+  include: boolean;
+  box: Box | null;
+  product: Product;
+  color: string;
+  quality: string;
+  sizes: SizeQty[];
+  total_qty: number | null;
+  client: string;
+  notes: string;
+  sides: (JobSide & { print_box: Box | null })[];
+}
+
+export function draftFromAi(c: AiCard): DraftCard {
+  const product = (PRODUCTS.includes(c.product as Product) ? c.product : "other") as Product;
+  const sizes = (c.sizes ?? [])
+    .filter((s) => s && typeof s.size === "string" && Number(s.qty) > 0)
+    .map((s) => ({ size: normSize(String(s.size)), qty: Math.round(Number(s.qty)) }));
+  const total = typeof c.total_qty === "number" && c.total_qty > 0 ? Math.round(c.total_qty) : sizes.reduce((a, s) => a + s.qty, 0) || null;
+  const d: DraftCard = {
+    include: true, box: validBox(c.box), product, color: c.color ?? "", quality: c.quality ?? "",
+    sizes, total_qty: total, client: c.client ?? "", notes: c.notes ?? "", sides: [],
+  };
+  d.sides = (c.sides ?? []).map((s) => {
+    const side = (SIDES.includes(s.side as Side) ? s.side : "other") as Side;
+    const placement = (PLACEMENTS.includes(s.placement as Placement) ? s.placement : "other") as Placement;
+    const wf = typeof s.width_fraction === "number" && s.width_fraction > 0 && s.width_fraction <= 1 ? s.width_fraction : null;
+    const note = s.note ?? null;
+    return { side, placement, width_fraction: wf, note, print_box: validBox(s.print_box), groups: sideGroups(product, side, placement, wf, note, sizes, total) };
+  });
+  return d;
+}
+
+/** Recompute the size groups after the sizes / product / placement were edited. */
+export function regroup(d: DraftCard): DraftCard {
+  return { ...d, sides: d.sides.map((s) => ({ ...s, groups: sideGroups(d.product, s.side, s.placement, s.width_fraction, s.note, d.sizes, d.total_qty) })) };
+}
+
+// ─── PDF layers (Corel layer → optional content group) ─────────────────────
+
+export interface PdfLayer { id: string; name: string }
+
+export async function listLayers(doc: PdfDoc): Promise<PdfLayer[]> {
+  const occ = await doc.getOptionalContentConfig();
+  const out: PdfLayer[] = [];
+  for (const [id, g] of occ) out.push({ id: String(id), name: String(g?.name ?? id) });
+  return out;
+}
+
+export function guessPrintLayer(layers: PdfLayer[]): string | null {
+  const l = layers.find((x) => /print|პრინტ|ბეჭდ/i.test(x.name));
+  return l ? l.id : null;
+}
+
+/** Render a page; `onlyLayers` = show only these layers (transparent background). */
+export async function renderPageAt(
+  doc: PdfDoc, pageNo: number, dpi: number, opts: { white?: boolean; onlyLayers?: string[] } = {},
+): Promise<HTMLCanvasElement> {
+  const page = await doc.getPage(pageNo);
+  const base = page.getViewport({ scale: 1 });
+  const maxArea = 60_000_000;
+  const d = Math.min(dpi, Math.sqrt(maxArea / ((base.width / 72) * (base.height / 72))));
+  const viewport = page.getViewport({ scale: d / 72 });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const params: any = { canvasContext: ctx, viewport, background: opts.white ? "#ffffff" : "rgba(0,0,0,0)" };
+  if (opts.onlyLayers) {
+    const occ = await doc.getOptionalContentConfig();
+    for (const [id] of occ) occ.setVisibility(id, opts.onlyLayers.includes(String(id)), false);
+    params.optionalContentConfigPromise = Promise.resolve(occ);
+  }
+  await page.render(params).promise;
+  page.cleanup?.();
+  return canvas;
+}
+
+export function cropBox(src: HTMLCanvasElement, b: Box, padPermille = 0): HTMLCanvasElement {
+  const [y0, x0, y1, x1] = b;
+  const px = (v: number, n: number) => Math.round((Math.max(0, Math.min(1000, v)) / 1000) * n);
+  const sx = px(x0 - padPermille, src.width), sy = px(y0 - padPermille, src.height);
+  const ex = px(x1 + padPermille, src.width), ey = px(y1 + padPermille, src.height);
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, ex - sx);
+  c.height = Math.max(1, ey - sy);
+  c.getContext("2d")!.drawImage(src, sx, sy, c.width, c.height, 0, 0, c.width, c.height);
+  return c;
+}
+
+/** Share of non-transparent pixels (sampled) — is there anything on the print layer here? */
+export function inkShare(c: HTMLCanvasElement): number {
+  const s = Math.min(1, 200 / Math.max(c.width, c.height));
+  const t = document.createElement("canvas");
+  t.width = Math.max(1, Math.round(c.width * s));
+  t.height = Math.max(1, Math.round(c.height * s));
+  const x = t.getContext("2d", { willReadFrequently: true })!;
+  x.drawImage(c, 0, 0, t.width, t.height);
+  const d = x.getImageData(0, 0, t.width, t.height).data;
+  let n = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 8) n++;
+  return n / (t.width * t.height);
+}
+
+// ─── storage / db ──────────────────────────────────────────────────────────
+
+async function canvasPng(c: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("PNG ვერ შეიქმნა"))), "image/png"));
+}
+
+export async function saveJob(d: DraftCard, sketch: HTMLCanvasElement | null, sourceName: string, page: number): Promise<string> {
+  let sketch_path: string | null = null;
+  if (sketch) {
+    sketch_path = `jobs/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.png`;
+    const { error } = await supabase.storage.from(DTF_BUCKET).upload(sketch_path, await canvasPng(sketch), { contentType: "image/png", upsert: true });
+    if (error) throw error;
+  }
+  const { data, error } = await db.from("dtf_jobs").insert({
+    source_name: sourceName || null, page, sketch_path, product: d.product, color: d.color || null,
+    quality: d.quality || null, sizes: d.sizes, total_qty: d.total_qty, client: d.client || null, notes: d.notes || null,
+    sides: d.sides.map(({ side, placement, width_fraction, note, groups }) => ({ side, placement, width_fraction, note, groups })),
+    ai: { box: d.box, sides: d.sides.map((s) => s.print_box) },
+  }).select("id").single();
+  if (error) throw error;
+  return data.id as string;
+}
+
+export async function listJobs(): Promise<DtfJob[]> {
+  const { data, error } = await db.from("dtf_jobs").select("*").eq("status", "open").order("created_at", { ascending: false }).limit(100);
+  if (error) throw error;
+  return (data ?? []) as DtfJob[];
+}
+
+export async function jobItems(jobIds: string[]): Promise<DtfItem[]> {
+  if (!jobIds.length) return [];
+  const { data, error } = await db.from("dtf_items").select("*").in("job_id", jobIds).neq("status", "archived").order("created_at");
+  if (error) throw error;
+  return (data ?? []) as DtfItem[];
+}
+
+export async function updateJob(id: string, patch: Partial<Pick<DtfJob, "status" | "sides" | "sizes" | "notes" | "color" | "client">>) {
+  const { error } = await db.from("dtf_jobs").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function jobUrls(jobs: DtfJob[], items: DtfItem[]): Promise<Record<string, string>> {
+  const paths = [
+    ...jobs.map((j) => j.sketch_path).filter((p): p is string => !!p),
+    ...items.map((i) => thumbPath(i.file_path)),
+  ];
+  return signedUrls(paths).catch(() => ({}));
+}
+
+export function jobTitle(j: Pick<DtfJob, "product" | "color" | "quality">): string {
+  return [j.product ? PRODUCT_LABEL[j.product] : null, j.color, j.quality].filter(Boolean).join(" · ");
+}

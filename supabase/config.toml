@@ -74,3 +74,6 @@ verify_jwt = false
 
 [functions.dtf-agent]
 verify_jwt = false
+
+[functions.dtf-sketch]
+verify_jwt = true
