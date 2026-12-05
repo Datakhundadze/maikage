@@ -3,10 +3,10 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { addImageToDtf, trimTransparent, MIN_GOOD_DPI } from "@/lib/dtf/dtf";
+import { addImageToDtf, MIN_GOOD_DPI } from "@/lib/dtf/dtf";
 import { openPdf, type PdfDoc } from "@/lib/dtf/pdfSplit";
 import {
-  PRODUCT_LABEL, SIDE_LABEL, PLACEMENT_LABEL, cropBox, draftFromAi, guessPrintLayer, inkShare, listLayers,
+  PRODUCT_LABEL, SIDE_LABEL, PLACEMENT_LABEL, cropBox, draftFromAi, guessPrintLayer, listLayers, renderPrintRegion,
   parseSizes, readSketch, regroup, renderPageAt, saveJob, sizesText,
   type DraftCard, type PdfLayer, type Placement, type Product,
 } from "@/lib/dtf/sketch";
@@ -16,7 +16,6 @@ import {
 // PDF has a print layer, every print goes to the DTF queue per size group.
 
 const CHECKER = "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%) 50% / 12px 12px";
-const PRINT_DPI = 300;
 const VIEW_DPI = 110;
 
 interface Props {
@@ -29,7 +28,8 @@ interface Props {
 interface PageData {
   page: number;
   view: HTMLCanvasElement; // white background, for AI + sketch crops
-  prints: HTMLCanvasElement | null; // print layer only, transparent, 300 DPI
+  /** per card, per side: the print cut from the print layer at print resolution (null = none) */
+  printImgs: (HTMLCanvasElement | null)[][];
   cards: DraftCard[];
 }
 
@@ -43,13 +43,14 @@ function thumb(c: HTMLCanvasElement, side = 360): string {
   return t.toDataURL("image/png");
 }
 
-/** the print image of one card side, cut from the print layer (null = nothing there) */
-function printOf(pd: PageData, card: DraftCard, si: number): HTMLCanvasElement | null {
-  const b = card.sides[si]?.print_box;
-  if (!pd.prints || !b) return null;
-  const c = cropBox(pd.prints, b, 6);
-  if (inkShare(c) < 0.002) return null;
-  return trimTransparent(c);
+async function renderPrints(doc: PdfDoc, page: number, cards: DraftCard[], layers: string[] | null) {
+  const out: (HTMLCanvasElement | null)[][] = [];
+  for (const c of cards) {
+    const row: (HTMLCanvasElement | null)[] = [];
+    for (const sd of c.sides) row.push(layers && sd.print_box ? await renderPrintRegion(doc, page, sd.print_box, layers) : null);
+    out.push(row);
+  }
+  return out;
 }
 
 export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: Props) {
@@ -61,12 +62,7 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
   const [saving, setSaving] = useState(false);
   const docRef = useRef<PdfDoc | null>(null);
   const thumbs = useRef(new Map<string, string>());
-  const printCache = useRef(new Map<string, HTMLCanvasElement | null>());
-  const cachedPrint = (pd: PageData, c: DraftCard, ci: number, si: number) => {
-    const k = `${pd.page}-${ci}-${si}-${(c.sides[si]?.print_box ?? []).join(",")}`;
-    if (!printCache.current.has(k)) printCache.current.set(k, printOf(pd, c, si));
-    return printCache.current.get(k) ?? null;
-  };
+  const cachedPrint = (pd: PageData, _c: DraftCard, ci: number, si: number) => pd.printImgs[ci]?.[si] ?? null;
 
   // open + layers + AI per page
   useEffect(() => {
@@ -74,7 +70,6 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
     let cancelled = false;
     setPages([]);
     thumbs.current.clear();
-    printCache.current.clear();
     (async () => {
       try {
         setStatus("PDF იხსნება…");
@@ -90,8 +85,10 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
           setStatus(`გვერდი ${p} / ${doc.numPages} — AI კითხულობს ესკიზს…`);
           const view = await renderPageAt(doc, p, VIEW_DPI, { white: true });
           const ai = await readSketch(view);
-          const prints = pl ? await renderPageAt(doc, p, PRINT_DPI, { onlyLayers: [pl] }) : null;
-          out.push({ page: p, view, prints, cards: ai.map(draftFromAi) });
+          const cards = ai.map(draftFromAi);
+          if (pl) setStatus(`გვერდი ${p} — პრინტები იჭრება…`);
+          const printImgs = await renderPrints(doc, p, cards, pl ? pl.split(",") : null);
+          out.push({ page: p, view, printImgs, cards });
           setPages([...out]);
         }
         setStatus(null);
@@ -110,9 +107,8 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
     setStatus("პრინტების ფენა იხატება…");
     try {
       const next: PageData[] = [];
-      for (const pd of pages) next.push({ ...pd, prints: id ? await renderPageAt(doc, pd.page, PRINT_DPI, { onlyLayers: [id] }) : null });
+      for (const pd of pages) next.push({ ...pd, printImgs: await renderPrints(doc, pd.page, pd.cards, id ? id.split(",") : null) });
       thumbs.current.clear();
-      printCache.current.clear();
       setPages(next);
     } finally {
       setStatus(null);
@@ -178,7 +174,7 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
   }
 
   const nCards = pages.reduce((a, p) => a + p.cards.filter((c) => c.include).length, 0);
-  const hasPrints = pages.some((p) => p.prints);
+  const hasPrints = !!printLayer;
 
   return (
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
@@ -192,6 +188,10 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
           <select className="h-8 rounded-md border border-input bg-background px-2 text-sm" value={printLayer}
             onChange={(e) => changeLayer(e.target.value)} disabled={!!status || layers.length < 2}>
             <option value="">— არ არის (მხოლოდ ბარათები)</option>
+            {(() => {
+              const all = guessPrintLayer(layers);
+              return all && all.includes(",") ? <option value={all}>ყველა „პრინტი" ფენა</option> : null;
+            })()}
             {layers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           {!hasPrints && !status && (

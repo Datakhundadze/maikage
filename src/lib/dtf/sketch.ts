@@ -12,7 +12,7 @@
 // and print sizes on the DTF page. Schema: migrations/20261205130000_dtf_jobs.sql
 
 import { supabase } from "@/integrations/supabase/client";
-import { DTF_BUCKET, SHEET_WIDTH_CM, signedUrls, thumbPath, type DtfItem } from "./dtf";
+import { DTF_BUCKET, SHEET_WIDTH_CM, signedUrls, thumbPath, trimTransparent, type DtfItem } from "./dtf";
 import type { PdfDoc } from "./pdfSplit";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -231,15 +231,16 @@ export function regroup(d: DraftCard): DraftCard {
 export interface PdfLayer { id: string; name: string }
 
 export async function listLayers(doc: PdfDoc): Promise<PdfLayer[]> {
+  // pdf.js 4.10: OptionalContentConfig is NOT iterable → getGroups() (id → group)
   const occ = await doc.getOptionalContentConfig();
-  const out: PdfLayer[] = [];
-  for (const [id, g] of occ) out.push({ id: String(id), name: String(g?.name ?? id) });
-  return out;
+  const groups = (occ.getGroups?.() ?? {}) as Record<string, { name?: string }>;
+  return Object.entries(groups).map(([id, g]) => ({ id: String(id), name: String(g?.name ?? id) }));
 }
 
+/** All layers named like a print layer („პრინტი", „პრინტი2", „print"…), comma-joined ids. */
 export function guessPrintLayer(layers: PdfLayer[]): string | null {
-  const l = layers.find((x) => /print|პრინტ|ბეჭდ/i.test(x.name));
-  return l ? l.id : null;
+  const ids = layers.filter((x) => /print|პრინტ|ბეჭდ/i.test(x.name)).map((x) => x.id);
+  return ids.length ? ids.join(",") : null;
 }
 
 /** Render a page; `onlyLayers` = show only these layers (transparent background). */
@@ -259,12 +260,63 @@ export async function renderPageAt(
   const params: any = { canvasContext: ctx, viewport, background: opts.white ? "#ffffff" : "rgba(0,0,0,0)" };
   if (opts.onlyLayers) {
     const occ = await doc.getOptionalContentConfig();
-    for (const [id] of occ) occ.setVisibility(id, opts.onlyLayers.includes(String(id)), false);
+    for (const id of Object.keys(occ.getGroups?.() ?? {})) occ.setVisibility(id, opts.onlyLayers.includes(id), false);
     params.optionalContentConfigPromise = Promise.resolve(occ);
   }
   await page.render(params).promise;
   page.cleanup?.();
   return canvas;
+}
+
+/**
+ * Render ONE print region of the page at print resolution. Prints sit small on
+ * the sketch (1–3 cm), so a whole-page render (even 300 DPI) would leave ~150 px
+ * for a 28 cm print; here only the box is rendered, scaled so its width ≈ the
+ * widest print (28 cm @ 300 DPI). Embedded photos keep their own resolution,
+ * vector art stays sharp. Returns the trimmed print or null when the layer is
+ * empty there.
+ */
+export async function renderPrintRegion(
+  doc: PdfDoc, pageNo: number, b: Box, onlyLayers: string[], targetPx = Math.round((SHEET_WIDTH_CM / 2.54) * 300),
+): Promise<HTMLCanvasElement | null> {
+  const page = await doc.getPage(pageNo);
+  const base = page.getViewport({ scale: 1 });
+  const occ = await doc.getOptionalContentConfig();
+  for (const id of Object.keys(occ.getGroups?.() ?? {})) occ.setVisibility(id, onlyLayers.includes(id), false);
+
+  // render box (‰ of the page) with its longer side ≈ px
+  const render = async (y0: number, x0: number, y1: number, x1: number, px: number, maxArea: number) => {
+    const bw = ((x1 - x0) / 1000) * base.width, bh = ((y1 - y0) / 1000) * base.height; // points
+    if (bw <= 0 || bh <= 0) return null;
+    let scale = px / Math.max(bw, bh);
+    if (bw * bh * scale * scale > maxArea) scale = Math.sqrt(maxArea / (bw * bh));
+    scale = Math.min(scale, 16000 / Math.max(bw, bh));
+    const viewport = page.getViewport({ scale, offsetX: -((x0 / 1000) * base.width) * scale, offsetY: -((y0 / 1000) * base.height) * scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.ceil(bw * scale));
+    canvas.height = Math.max(1, Math.ceil(bh * scale));
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    await page.render({ canvasContext: ctx, viewport, background: "rgba(0,0,0,0)", optionalContentConfigPromise: Promise.resolve(occ) }).promise;
+    return canvas;
+  };
+
+  // pass 1: the AI box (+ margin) small → where the ink really is
+  const pad = 6; // ‰
+  const y0 = Math.max(0, b[0] - pad), x0 = Math.max(0, b[1] - pad);
+  const y1 = Math.min(1000, b[2] + pad), x1 = Math.min(1000, b[3] + pad);
+  const probe = await render(y0, x0, y1, x1, 1000, 4_000_000);
+  if (!probe || inkShare(probe) < 0.002) { page.cleanup?.(); return null; }
+  const d = probe.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, probe.width, probe.height).data;
+  let minX = probe.width, minY = probe.height, maxX = -1, maxY = -1;
+  for (let y = 0; y < probe.height; y++) for (let x = 0; x < probe.width; x++) {
+    if (d[(y * probe.width + x) * 4 + 3] > 8) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  }
+  // pass 2: only the inked part, its longer side = the widest print at 300 DPI
+  const fx = (x1 - x0) / probe.width, fy = (y1 - y0) / probe.height;
+  const t0 = y0 + (minY - 1) * fy, l0 = x0 + (minX - 1) * fx, t1 = y0 + (maxY + 2) * fy, l1 = x0 + (maxX + 2) * fx;
+  const out = await render(Math.max(0, t0), Math.max(0, l0), Math.min(1000, t1), Math.min(1000, l1), targetPx, 40_000_000);
+  page.cleanup?.();
+  return out ? trimTransparent(out) : null;
 }
 
 export function cropBox(src: HTMLCanvasElement, b: Box, padPermille = 0): HTMLCanvasElement {
