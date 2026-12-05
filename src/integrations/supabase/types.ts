@@ -621,6 +621,8 @@ export type Database = {
           height_cm: number
           height_px: number | null
           id: string
+          job_id: string | null
+          job_part: string | null
           label: string | null
           notes: string | null
           order_id: string | null
@@ -642,6 +644,8 @@ export type Database = {
           height_cm: number
           height_px?: number | null
           id?: string
+          job_id?: string | null
+          job_part?: string | null
           label?: string | null
           notes?: string | null
           order_id?: string | null
@@ -662,6 +666,8 @@ export type Database = {
           height_cm?: number
           height_px?: number | null
           id?: string
+          job_id?: string | null
+          job_part?: string | null
           label?: string | null
           notes?: string | null
           order_id?: string | null
@@ -677,6 +683,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "dtf_items_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "dtf_jobs"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "dtf_items_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
@@ -691,6 +704,67 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      dtf_jobs: {
+        Row: {
+          ai: Json | null
+          client: string | null
+          color: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          notes: string | null
+          page: number | null
+          product: string | null
+          quality: string | null
+          sides: NonNullable<Json>
+          sizes: NonNullable<Json>
+          sketch_path: string | null
+          source_name: string | null
+          status: string
+          total_qty: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai?: Json | null
+          client?: string | null
+          color?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          notes?: string | null
+          page?: number | null
+          product?: string | null
+          quality?: string | null
+          sides?: NonNullable<Json>
+          sizes?: NonNullable<Json>
+          sketch_path?: string | null
+          source_name?: string | null
+          status?: string
+          total_qty?: number | null
+          updated_at?: string
+        }
+        Update: {
+          ai?: Json | null
+          client?: string | null
+          color?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          notes?: string | null
+          page?: number | null
+          product?: string | null
+          quality?: string | null
+          sides?: NonNullable<Json>
+          sizes?: NonNullable<Json>
+          sketch_path?: string | null
+          source_name?: string | null
+          status?: string
+          total_qty?: number | null
+          updated_at?: string
+        }
+        Relationships: []
       }
       dtf_sheets: {
         Row: {
