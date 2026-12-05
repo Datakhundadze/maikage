@@ -45,6 +45,9 @@ export interface DtfItem {
   status: "queued" | "placed" | "printed" | "archived";
   sheet_id: string | null;
   notes: string | null;
+  /** Sketch job this print belongs to (dtf_jobs, 2026-12-05) and which side / size group. */
+  job_id?: string | null;
+  job_part?: string | null;
 }
 
 export interface DtfPlacement {
@@ -332,6 +335,8 @@ export async function addImageToDtf(opts: {
   widthCm: number;
   qty: number;
   notes?: string | null;
+  jobId?: string | null;
+  jobPart?: string | null;
 }): Promise<void> {
   const { canvas } = opts;
   const blob = await new Promise<Blob>((res, rej) =>
@@ -356,6 +361,7 @@ export async function addImageToDtf(opts: {
     height_cm: sz.h,
     qty: Math.max(1, Math.min(500, Math.round(opts.qty) || 1)),
     notes: opts.notes || null,
+    ...(opts.jobId ? { job_id: opts.jobId, job_part: opts.jobPart ?? null } : {}),
   });
   if (error) throw error;
 }

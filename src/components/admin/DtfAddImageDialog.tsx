@@ -29,6 +29,11 @@ interface Props {
   /** Shown in the title, e.g. "2 / 5" when several files were picked. */
   counter?: string;
   onAdded?: () => void;
+  /** Sketch card (2026-12-05): print width / qty from the card, item linked to the job. */
+  defaultWidthCm?: number;
+  defaultQty?: number;
+  jobId?: string | null;
+  jobPart?: string | null;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -54,7 +59,7 @@ function hasTransparency(img: HTMLImageElement): boolean {
   return false;
 }
 
-export default function DtfAddImageDialog({ open, onOpenChange, file, url, source, defaultLabel, counter, onAdded }: Props) {
+export default function DtfAddImageDialog({ open, onOpenChange, file, url, source, defaultLabel, counter, onAdded, defaultWidthCm, defaultQty, jobId, jobPart }: Props) {
   const { toast } = useToast();
   const [srcUrl, setSrcUrl] = useState<string | null>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
@@ -82,7 +87,7 @@ export default function DtfAddImageDialog({ open, onOpenChange, file, url, sourc
     setAutoColor(null);
     setAiUrl(null);
     setMode("original");
-    setQty(1);
+    setQty(defaultQty ?? 1);
     setLabel(defaultLabel ?? (file ? file.name.replace(/\.[^.]+$/, "") : ""));
     if (!src) return;
     (async () => {
@@ -98,7 +103,7 @@ export default function DtfAddImageDialog({ open, onOpenChange, file, url, sourc
         const k = img.naturalHeight / img.naturalWidth;
         let w = Math.min(at300, tr ? SHEET_WIDTH_CM : 25);
         if (w * k > SHEET_MAX_LENGTH_CM) w = SHEET_MAX_LENGTH_CM / k;
-        setWidthCm(Math.round(w * 10) / 10);
+        setWidthCm(defaultWidthCm ? Math.min(defaultWidthCm, SHEET_WIDTH_CM) : Math.round(w * 10) / 10);
         if (!tr) {
           const auto = await autoCleanPhoto(src);
           if (cancelled) {
@@ -122,7 +127,7 @@ export default function DtfAddImageDialog({ open, onOpenChange, file, url, sourc
       cancelled = true;
       created.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [open, file, url, defaultLabel, toast]);
+  }, [open, file, url, defaultLabel, defaultWidthCm, defaultQty, toast]);
 
   const chosenUrl = mode === "ai" ? aiUrl : mode === "auto" ? autoUrl : srcUrl;
 
@@ -179,7 +184,7 @@ export default function DtfAddImageDialog({ open, onOpenChange, file, url, sourc
       const notes = [
         mode === "auto" ? `ერთფეროვანი ფონი მოხსნილი (${autoColor ?? "?"})` : mode === "ai" ? "ფონი მოხსნილი AI-ით" : !transparent ? "ფონი არ მოხსნილა — მთელი ოთხკუთხედი დაიბეჭდება" : null,
       ].filter(Boolean).join("; ");
-      await addImageToDtf({ canvas: art, source, label: label.trim(), widthCm, qty, notes: notes || null });
+      await addImageToDtf({ canvas: art, source, label: label.trim(), widthCm, qty, notes: notes || null, jobId, jobPart });
       toast({ title: "DTF რიგში დაემატა ✓", description: `${label.trim() || "ფაილი"} · ${widthCm}×${heightCm} სმ · ${qty} ცალი` });
       onAdded?.();
       onOpenChange(false);
