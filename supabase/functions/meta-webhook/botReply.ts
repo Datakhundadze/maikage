@@ -572,6 +572,8 @@ export function cleanBotReply(
   text = stripSketchSystemText(text)
     // Owner 2026-11-16: a raw model token („<bos>") reached a customer.
     .replace(MODEL_TOKEN_RE, "")
+    // Owner 2026-12-05: the internal photo note „[თანდართული: ფოტო 1, ფოტო 2]" reached a customer.
+    .replace(/\[(?:თანდართული|attached)[^\]\n]*\]/gi, "")
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label: string, url: string) => (sameLink(label, url) ? url : `${label}: ${url}`))
     .replace(/\*\*([^*\n]+)\*\*/g, "$1")
     .replace(/__([^_\n]+)__/g, "$1")

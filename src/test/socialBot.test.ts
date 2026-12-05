@@ -162,6 +162,14 @@ function decideInput(o: Partial<DecideInput> = {}): DecideInput {
   };
 }
 
+describe("cleanBotReply — internal photo note (2026-12-05)", () => {
+  it("drops „[თანდართული: …]\"", () => {
+    const out = cleanBotReply("[თანდართული: ფოტო 1, ფოტო 2]\n\nGILDAN Hoodie — 80₾");
+    expect(out).not.toContain("თანდართული");
+    expect(out).toContain("GILDAN Hoodie — 80₾");
+  });
+});
+
 describe("decideAutoReply", () => {
   it("replies when everything holds", () => {
     expect(decideAutoReply(decideInput())).toEqual({ action: "reply" });
