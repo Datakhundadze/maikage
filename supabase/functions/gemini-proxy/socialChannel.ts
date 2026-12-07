@@ -90,6 +90,9 @@ const GIVEAWAY_RULE =
 export const ACTIVE_ADS: { match: string; ka: string }[] = [
   { match: "Washed hoodie", ka: "მოხარშული ქსოვილის ჰუდი (Premium Washed) — მათი წარწერით ან დიზაინით" },
   { match: "Tower fleece hoodie", ka: "დათბილული ჰუდი თბილისის ტელეანძის დიზაინით ზურგზე — საჩუქრად" },
+  // 2026-12-07: the two December Messenger ads were not in the list (texts from the live ads).
+  { match: "Secret Santa", ka: "Secret Santa-ს საჩუქარი — მაისური ან ჰუდი მათი ფოტოთი ან წარწერით" },
+  { match: "YOUR LOGO", ka: "საახალწლო საჩუქარი გუნდს — ჰუდები და მაისურები კომპანიის ლოგოთი (კორპორატიული)" },
   { match: "New Year", ka: "საახალწლო დიზაინები მაისურებსა და ჰუდებზე (maika.ge კატალოგი, კატეგორია „საახალწლო\")" },
   { match: "Gamer", ka: "გეიმერული წარწერები, მაგ. „MY WIFE SAID: ME OR THE PLAYSTATION\" (maika.ge კატალოგი)" },
   { match: "Phrase reel", ka: "მოკლე ფრაზები / წარწერები მაისურებსა და ჰუდებზე" },
@@ -164,6 +167,8 @@ export function socialInfoOnlyBlock(channel: SocialChannel, schedule: SocialSche
         `- A photo, logo or design they want printed, or „ესეთს დაამზადებთ?" (owner 2026-11-20): NEVER a plain „yes / დიახ" — it may not work technically. Say we will make it, BUT the operator checks the details ${back} and prepares the sketch and the exact price (e.g. „დავამზადებთ, თუმცა დეტალებს ოპერატორი სამუშაო საათებში გადაამოწმებს, მოგიმზადებთ ესკიზს და ზუსტ ფასს გეტყვით."). You may ask ONE short question only if the product or colour is missing. Never describe their picture at length.`,
       ]),
     ...adsLines(extra?.adTitle ?? null),
+    // SHARED POST / REEL (add-only, daily review 2026-12-07): the tag comes from meta-webhook botReply.ts.
+    "- SHARED POST / REEL / VIDEO: „[გაზიარებული პოსტი/ვიდეო — შიგთავსს ვერ ვხედავ]\" in the history = they shared something you CANNOT see. Never guess what it shows, never say whether we can make it, no sketch block and no price list for it: say in one line that you cannot open the shared post here and ask for a screenshot / photo of the design and which product they want (t-shirt, hoodie…). Never copy the tag.",
     "- PRICES: at most ONE price list in the whole conversation — only for the product they asked about, one line per model („GILDAN — 35₾\"), then one line for the two-sided add-on. If our side of the history already contains a price list, NEVER send it again: answer a price question in ONE line.",
     "- BANK DETAILS (owner 2026-11-20 — learn them exactly): only when they ask where / how to pay or for the account. Copy the knowledge-base requisites lines EXACTLY — company, ID, TBC and BOG IBAN — never from memory and never from this chat's history (numbers there are masked like [phone:***75]). Then one line: send the transfer receipt here, the operator confirms the order in working hours. Payment is 100% prepayment (bank transfer or card); no cash to the courier. Never push them to pay before they asked.",
     "- NOT SURE? (owner 2026-11-20) If the knowledge base does not clearly answer it (a colour, a size, a technique, a date, whether something is possible), do NOT guess: say in one line that the operator will check it in working hours and write to them here.",
