@@ -69,6 +69,8 @@ export interface ServiceTable {
 }
 
 export interface ServiceSection {
+  /** Anchor id on the <section> (live page and static file), e.g. "prices" → /maisurebze-bechdva#prices. */
+  id?: string;
   h2: string;
   /** Paragraph before any list. */
   body?: string;
@@ -192,6 +194,17 @@ export const ORDERABLE_PRODUCTS: readonly ProductType[] = PRODUCTS.map((p) => p.
   (t) => !HIDDEN_PRODUCTS.has(t) && !TEMP_UNAVAILABLE_PRODUCTS.has(t),
 );
 
+/**
+ * Mugs are on sale (the constructor offers them). While "Mug" is in
+ * TEMP_UNAVAILABLE_PRODUCTS (the shop has no mugs) every customer-facing "print
+ * it on a mug / order a mug" line on the general pages drops out, and comes back
+ * on its own when the pause flag is removed. The dedicated /chiqaze-bechdva page
+ * stays (catalog.ts: the mug route, its SEO and its service page are kept).
+ */
+export const MUG_ORDERABLE: boolean = ORDERABLE_PRODUCTS.includes("Mug");
+/** The item when mugs are on sale, otherwise nothing (for lists of lines / links). */
+const ifMug = <T>(item: T): T[] => (MUG_ORDERABLE ? [item] : []);
+
 /** Every orderable product + brand as a table row: labelled ones in label order, then any new brand. */
 export const PRICE_TABLE_ROWS: readonly PriceTableRow[] = (() => {
   const candidates: [ProductType, string | null][] = ORDERABLE_PRODUCTS.flatMap((product) => {
@@ -261,6 +274,9 @@ const TSHIRT_BOTH_SIDES: { small: number; big: number } | null = (() => {
     return null;
   }
 })();
+
+/** The price table's anchor on /maisurebze-bechdva (and on /en/t-shirt-printing). */
+export const PRICES_ANCHOR = "prices";
 
 const COURIER_SENTENCE = `კურიერით ვაწვდით მთელ საქართველოში: თბილისში — ${lari(FAQ_DELIVERY_PRICES.courier_tbilisi)}, რეგიონებში — ${lari(FAQ_DELIVERY_PRICES.courier_outside)}.`;
 
@@ -334,7 +350,7 @@ export const PRINTING_PAGE: ServicePageCopy = {
     },
     {
       h2: "რაზე ვბეჭდავთ",
-      body: "მაისურებზე (მათ შორის პოლოებზე, oversize და საბავშვო მოდელებზე), ჰუდებზე, ელვიან ჰუდებზე და ბომბერებზე, კეპებზე, ნაჭრის ჩანთებზე, წინსაფრებზე, ჭიქებზე და ტელეფონის ქეისებზე.",
+      body: `მაისურებზე (მათ შორის პოლოებზე, oversize და საბავშვო მოდელებზე), ჰუდებზე, ელვიან ჰუდებზე და ბომბერებზე, კეპებზე, ნაჭრის ჩანთებზე, ${MUG_ORDERABLE ? "წინსაფრებზე, ჭიქებზე" : "წინსაფრებზე"} და ტელეფონის ქეისებზე.`,
       links: [
         { href: "/t-shirt", label: "მაისურები" },
         { href: "/t-shirt/polo", label: "პოლო მაისურები" },
@@ -344,11 +360,12 @@ export const PRINTING_PAGE: ServicePageCopy = {
         { href: "/cap", label: "კეპები" },
         { href: "/tote-bag", label: "ნაჭრის ჩანთები" },
         { href: "/apron", label: "წინსაფრები" },
-        { href: "/mug", label: "ჭიქები" },
+        ...ifMug({ href: "/mug", label: "ჭიქები" }),
         { href: "/phone-case", label: "ტელეფონის ქეისები" },
       ],
     },
     {
+      id: PRICES_ANCHOR,
       h2: "ფასები",
       body: "მაისურზე ბეჭდვის ფასი მოდელზეა დამოკიდებული. ცხრილში ერთი ცალის ფასია: ნივთი და ცალმხრივი A4 ბეჭდვა წინა მხარეს.",
       table: PRICE_TABLE,
@@ -1241,7 +1258,7 @@ export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
   seo: {
     title: "კორპორატიული საჩუქრები და ბრენდირება ლოგოთი | maika.ge",
     description:
-      "კორპორატიული საჩუქრები და ბრენდირება ლოგოთი: ჰუდები, მაისურები, კეპები, ჭიქები, ჩანთები და ქეისები. ინვოისი, ხელშეკრულება, სახელმწიფო შესყიდვები.",
+      `კორპორატიული საჩუქრები და ბრენდირება ლოგოთი: ჰუდები, მაისურები, კეპები, ${MUG_ORDERABLE ? "ჭიქები, " : ""}ჩანთები და ქეისები. ინვოისი, ხელშეკრულება, სახელმწიფო შესყიდვები.`,
   },
   name: SERVICE_PAGE_NAMES["korporatiuli-sachukrebi"],
   h1: "კორპორატიული საჩუქრები ლოგოთი",
@@ -1250,7 +1267,9 @@ export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
   heroLinks: [...CONTACT_LINKS, CORPORATE_LINK],
   images: [
     { src: "/services/tote-pasticceria.webp", alt: "ნაჭრის ჩანთა კომპანიის ლოგოთი — კორპორატიული საჩუქარი maika.ge-დან", width: 900, height: 1200 },
-    { src: "/products/mug/mug-white-front.webp", alt: "თეთრი ჭიქა ბრენდირებისთვის, კომპანიის ლოგოთი", width: 868, height: 796 },
+    MUG_ORDERABLE
+      ? { src: "/products/mug/mug-white-front.webp", alt: "თეთრი ჭიქა ბრენდირებისთვის, კომპანიის ლოგოთი", width: 868, height: 796 }
+      : { src: "/showroom/hoodie-black-front.webp", alt: "შავი ჰუდი ბრენდირებისთვის, კომპანიის ლოგოთი — კორპორატიული საჩუქარი", width: 809, height: 949 },
   ],
   sections: [
     {
@@ -1259,7 +1278,7 @@ export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
         { term: "მაისურები და პოლოები", text: "ლოგო წინა მხარეს, ზურგზე ან ორივე მხარეს." },
         { term: "ჰუდები და ბომბერები", text: "თბილი და პრაქტიკული საჩუქარი, ბეჭდვით ან ქარგვით." },
         { term: "კეპები", text: "ნაბეჭდი ან ნაქარგი ლოგოთი." },
-        { term: "ჭიქები", text: "ლოგოთი, სლოგანით ან თანამშრომლის სახელით." },
+        ...ifMug({ term: "ჭიქები", text: "ლოგოთი, სლოგანით ან თანამშრომლის სახელით." }),
         { term: "ნაჭრის ჩანთები", text: "ღონისძიებისთვის, კონფერენციისთვის ან მაღაზიისთვის." },
         { term: "ტელეფონის ქეისები", text: "ძირითადად iPhone, Xiaomi და Samsung მოდელებზე." },
       ],
@@ -1267,7 +1286,7 @@ export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
         { href: "/t-shirt", label: "მაისურები" },
         { href: "/hoodie", label: "ჰუდები" },
         { href: "/cap", label: "კეპები" },
-        { href: "/mug", label: "ჭიქები" },
+        ...ifMug({ href: "/mug", label: "ჭიქები" }),
         { href: "/tote-bag", label: "ნაჭრის ჩანთები" },
         { href: "/phone-case", label: "ტელეფონის ქეისები" },
       ],
@@ -1292,7 +1311,7 @@ export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
         { href: "/dtf-bechdva", label: "DTF ბეჭდვა" },
         { href: "/shelkografia", label: "შოლკოგრაფია" },
         { href: "/logos-kargva", label: "ლოგოს ქარგვა" },
-        { href: "/chiqaze-bechdva", label: "ჭიქაზე ბეჭდვა" },
+        ...ifMug({ href: "/chiqaze-bechdva", label: "ჭიქაზე ბეჭდვა" }),
       ],
     },
     {
@@ -1306,11 +1325,13 @@ export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
     {
       h2: "იდეები სხვადასხვა შემთხვევისთვის",
       bullets: [
-        { term: "ახალი თანამშრომლის ნაკრები", text: "მაისური, ჭიქა და ნაჭრის ჩანთა კომპანიის ლოგოთი." },
+        { term: "ახალი თანამშრომლის ნაკრები", text: MUG_ORDERABLE ? "მაისური, ჭიქა და ნაჭრის ჩანთა კომპანიის ლოგოთი." : "მაისური, ჰუდი და ნაჭრის ჩანთა კომპანიის ლოგოთი." },
         { term: "კონფერენცია და ტრენინგი", text: "ნაჭრის ჩანთა და მაისური ღონისძიების ლოგოთი." },
         { term: "გუნდური გასვლა ან კორპორატიული ტურნირი", text: "ერთნაირი მაისურები და კეპები." },
-        { term: "კლიენტები და პარტნიორები", text: "ჰუდი, ჭიქა ან ტელეფონის ქეისი — ყოველდღიური ნივთი, რომელზეც შენი ბრენდი ჩანს." },
+        { term: "კლიენტები და პარტნიორები", text: `${MUG_ORDERABLE ? "ჰუდი, ჭიქა" : "ჰუდი, კეპი"} ან ტელეფონის ქეისი — ყოველდღიური ნივთი, რომელზეც შენი ბრენდი ჩანს.` },
       ],
+      note: "პირადი საჩუქარი გჭირდება ერთი ადამიანისთვის? ფოტოთი ან წარწერით ერთ ცალსაც დაგიბეჭდავთ.",
+      links: [{ href: "/saakhaltslo-sachukari-fototi", label: "საახალწლო საჩუქარი ფოტოთი" }],
     },
     {
       h2: "დოკუმენტები და სახელმწიფო შესყიდვები",
@@ -1394,12 +1415,12 @@ export const GEORGIAN_TEXT_TEES_PAGE: ServicePageCopy = {
     },
     {
       h2: "რაზე დაიბეჭდება",
-      body: "ქართული წარწერა შეიძლება დაიბეჭდოს მაისურზე (მათ შორის oversize და საბავშვო მოდელებზე), ჰუდზე, ნაჭრის ჩანთაზე და ჭიქაზეც. პრინტის სტანდარტული ზომა A4-ია, მაქსიმალური — A3. ერთ შეკვეთაში შეგიძლია რამდენიმე სხვადასხვა დიზაინი და ზომა შეუკვეთო — მაგალითად, მთელი ოჯახისთვის.",
+      body: `ქართული წარწერა შეიძლება დაიბეჭდოს მაისურზე (მათ შორის oversize და საბავშვო მოდელებზე), ჰუდზე${MUG_ORDERABLE ? ", ნაჭრის ჩანთაზე და ჭიქაზეც" : " და ნაჭრის ჩანთაზეც"}. პრინტის სტანდარტული ზომა A4-ია, მაქსიმალური — A3. ერთ შეკვეთაში შეგიძლია რამდენიმე სხვადასხვა დიზაინი და ზომა შეუკვეთო — მაგალითად, მთელი ოჯახისთვის.`,
       links: [
         { href: "/t-shirt", label: "მაისურები" },
         { href: "/hoodie", label: "ჰუდები" },
         { href: "/tote-bag", label: "ნაჭრის ჩანთები" },
-        { href: "/chiqaze-bechdva", label: "ჭიქაზე ბეჭდვა" },
+        ...ifMug({ href: "/chiqaze-bechdva", label: "ჭიქაზე ბეჭდვა" }),
       ],
     },
     {
@@ -1445,7 +1466,7 @@ export const GEORGIAN_TEXT_TEES_PAGE: ServicePageCopy = {
       a: "დიახ. კონსტრუქტორში დაწერე ტექსტი ან ატვირთე შენი დიზაინი — როგორ გამოჩნდება, ეკრანზევე ნახავ.",
     },
     { q: "რამდენ ხანში მზადდება?", a: `${LEAD_TIME_KA}. დიდ რაოდენობაზე ვადა რაოდენობაზეა დამოკიდებული.` },
-    { q: "ჰუდზეც დაიბეჭდება?", a: "დიახ — ჰუდზე, ნაჭრის ჩანთაზე და ჭიქაზეც." },
+    { q: "ჰუდზეც დაიბეჭდება?", a: MUG_ORDERABLE ? "დიახ — ჰუდზე, ნაჭრის ჩანთაზე და ჭიქაზეც." : "დიახ — ჰუდზეც და ნაჭრის ჩანთაზეც." },
     { q: "რა ზომის შეიძლება იყოს წარწერა?", a: "პრინტის სტანდარტული ზომა A4-ია, მაქსიმალური — A3." },
     { q: "რეგიონებში აგზავნით?", a: "დიახ, კურიერით ვაწვდით მთელ საქართველოში." },
   ],
@@ -1745,12 +1766,12 @@ export const RESTAURANT_PAGE: ServicePageCopy = {
   seo: {
     title: "რესტორნისა და კაფეს ფორმა ლოგოთი | maika.ge",
     description:
-      "კაფესა და რესტორნის ფორმა ლოგოთი: მაისურები, პოლოები, წინსაფრები და კეპები თანამშრომლებისთვის, ჭიქები და ჩანთები სტუმრებისთვის. ინვოისი.",
+      `კაფესა და რესტორნის ფორმა ლოგოთი: მაისურები, პოლოები, წინსაფრები და კეპები თანამშრომლებისთვის, ${MUG_ORDERABLE ? "ჭიქები და ჩანთები" : "ნაჭრის ჩანთები"} სტუმრებისთვის. ინვოისი.`,
   },
   name: SERVICE_PAGE_NAMES["restornis-da-kafes-forma"],
   h1: "რესტორნისა და კაფეს ფორმა ლოგოთი",
   intro:
-    "ერთნაირი ფორმა ლოგოთი რესტორანს, კაფეს, ბარს თუ საცხობს მოწესრიგებულ და დასამახსოვრებელ იერს აძლევს. maika.ge-ზე თანამშრომლებისთვის ვამზადებთ მაისურებს, პოლოებს, წინსაფრებს და კეპებს შენი ლოგოთი, სტუმრებისთვის კი — ბრენდირებულ ჭიქებს და ნაჭრის ჩანთებს. 15 წელია ვკერავთ და ვბეჭდავთ თბილისში.",
+    `ერთნაირი ფორმა ლოგოთი რესტორანს, კაფეს, ბარს თუ საცხობს მოწესრიგებულ და დასამახსოვრებელ იერს აძლევს. maika.ge-ზე თანამშრომლებისთვის ვამზადებთ მაისურებს, პოლოებს, წინსაფრებს და კეპებს შენი ლოგოთი, სტუმრებისთვის კი — ${MUG_ORDERABLE ? "ბრენდირებულ ჭიქებს და ნაჭრის ჩანთებს" : "ბრენდირებულ ნაჭრის ჩანთებს"}. 15 წელია ვკერავთ და ვბეჭდავთ თბილისში.`,
   heroLinks: [CORPORATE_LINK, ...CONTACT_LINKS],
   images: [
     { src: "/products/apron/apron-white-front.webp", alt: "თეთრი წინსაფარი კაფეს ან რესტორნის ლოგოს დასაბეჭდად", width: 721, height: 1005 },
@@ -1764,7 +1785,7 @@ export const RESTAURANT_PAGE: ServicePageCopy = {
         { term: "წინსაფრები", text: "თეთრი ან შავი, ლოგოთი — სამზარეულოსა და დარბაზისთვის." },
         { term: "კეპები", text: "ლოგოთი წინა მხარეს — სამზარეულოსა და მიწოდების გუნდისთვის." },
         { term: "ჰუდები", text: "ცივი სეზონისთვის და გარეთ მომუშავე გუნდისთვის." },
-        { term: "ჭიქები", text: "კაფეს ლოგოთი — დარბაზისთვის ან სტუმრებისთვის საჩუქრად." },
+        ...ifMug({ term: "ჭიქები", text: "კაფეს ლოგოთი — დარბაზისთვის ან სტუმრებისთვის საჩუქრად." }),
         { term: "ნაჭრის ჩანთები", text: "„თან წასაღებისთვის“ და ბრენდის მაღაზიისთვის, პლასტიკური პარკის ნაცვლად." },
       ],
     },
@@ -1818,7 +1839,7 @@ export const RESTAURANT_PAGE: ServicePageCopy = {
   faq: [
     {
       q: "რა ნივთებს ამზადებთ კაფესა და რესტორნისთვის?",
-      a: "მაისურებს, პოლოებს, წინსაფრებს, კეპებს და ჰუდებს თანამშრომლებისთვის, სტუმრებისთვის კი — ჭიქებს და ნაჭრის ჩანთებს ლოგოთი.",
+      a: `მაისურებს, პოლოებს, წინსაფრებს, კეპებს და ჰუდებს თანამშრომლებისთვის, სტუმრებისთვის კი — ${MUG_ORDERABLE ? "ჭიქებს და ნაჭრის ჩანთებს" : "ნაჭრის ჩანთებს"} ლოგოთი.`,
     },
     {
       q: "წინსაფარზე ლოგოს ბეჭდავთ?",
@@ -1872,7 +1893,7 @@ export const EVENTS_PAGE: ServicePageCopy = {
         { term: "კეპები", text: "მარათონისთვის, ფესტივალისთვის და გარე აქტივობებისთვის." },
         { term: "ნაჭრის ჩანთები", text: "მონაწილის ნაკრები: ჩანთა ღონისძიების ლოგოთი." },
         { term: "ჟილეტები", text: "შეკვეთით — ორგანიზატორებისა და მოხალისეებისთვის, რომ სტუმრებმა ადვილად იცნონ." },
-        { term: "ჭიქები", text: "სპიკერებისთვის და პარტნიორებისთვის საჩუქრად." },
+        ...ifMug({ term: "ჭიქები", text: "სპიკერებისთვის და პარტნიორებისთვის საჩუქრად." }),
       ],
       links: [
         { href: "/natsris-chantebi", label: "ნაჭრის ჩანთები" },
@@ -1935,7 +1956,7 @@ export const EVENTS_PAGE: ServicePageCopy = {
     },
     {
       q: "მონაწილის ნაკრებს აწყობთ?",
-      a: "დიახ — მაისური, ნაჭრის ჩანთა, კეპი ან ჭიქა ერთი დიზაინით.",
+      a: MUG_ORDERABLE ? "დიახ — მაისური, ნაჭრის ჩანთა, კეპი ან ჭიქა ერთი დიზაინით." : "დიახ — მაისური, ნაჭრის ჩანთა და კეპი ერთი დიზაინით.",
     },
     { q: "ინვოისს გვიწერთ?", a: "დიახ, ყოველთვის. საჭიროების შემთხვევაში — ხელშეკრულებასაც და ზედნადებსაც." },
     { q: "რეგიონებში აგზავნით?", a: "დიახ, კურიერით ვაწვდით მთელ საქართველოში." },
@@ -1959,7 +1980,7 @@ export const PHOTO_PAGE: ServicePageCopy = {
   path: "/maisurze-potos-dabechdva",
   seo: {
     title: "მაისურზე ფოტოს დაბეჭდვა — ერთი ცალიდანაც | maika.ge",
-    description: `მაისურზე, ჰუდზე, ჭიქაზე ან ქეისზე ფოტოს დაბეჭდვა თბილისში: ატვირთე ფოტო, ნახე ეკრანზე და შეუკვეთე ერთი ცალიდან. მზადდება ${LEAD_TIME_KA}ში.`,
+    description: `${MUG_ORDERABLE ? "მაისურზე, ჰუდზე, ჭიქაზე" : "მაისურზე, ჰუდზე"} ან ქეისზე ფოტოს დაბეჭდვა თბილისში: ატვირთე ფოტო, ნახე ეკრანზე და შეუკვეთე ერთი ცალიდან. მზადდება ${LEAD_TIME_KA}ში.`,
   },
   name: SERVICE_PAGE_NAMES["maisurze-potos-dabechdva"],
   h1: "მაისურზე ფოტოს დაბეჭდვა",
@@ -1967,7 +1988,9 @@ export const PHOTO_PAGE: ServicePageCopy = {
   heroLinks: [DESIGNER_LINK, ...CONTACT_LINKS.slice(0, 1)],
   images: [
     { src: "/showroom/tee-white-front.webp", alt: "თეთრი მაისური ფოტოს დასაბეჭდად — maika.ge", width: 646, height: 948 },
-    { src: "/products/mug/mug-white-front.webp", alt: "თეთრი ჭიქა ფოტოს დასაბეჭდად — საჩუქარი ფოტოთი", width: 868, height: 796 },
+    MUG_ORDERABLE
+      ? { src: "/products/mug/mug-white-front.webp", alt: "თეთრი ჭიქა ფოტოს დასაბეჭდად — საჩუქარი ფოტოთი", width: 868, height: 796 }
+      : { src: "/showroom/hoodie-white-front.webp", alt: "თეთრი ჰუდი ფოტოს დასაბეჭდად — საჩუქარი ფოტოთი", width: 808, height: 950 },
   ],
   sections: [
     {
@@ -1980,14 +2003,14 @@ export const PHOTO_PAGE: ServicePageCopy = {
       bullets: [
         { term: "მაისური", text: "კლასიკური, ოვერსაიზი ან საბავშვო — თეთრ მაისურზე ფერები ყველაზე სუფთად ჩანს." },
         { term: "ჰუდი", text: "ფოტო წინა მხარეს ან ზურგზე." },
-        { term: "ჭიქა", text: "ყველაზე ხშირი საჩუქარი ფოტოთი." },
+        ...ifMug({ term: "ჭიქა", text: "ყველაზე ხშირი საჩუქარი ფოტოთი." }),
         { term: "ტელეფონის ქეისი", text: "ძირითადად iPhone, Xiaomi და Samsung მოდელებზე." },
         { term: "ნაჭრის ჩანთა", text: "ყოველდღიური ჩანთა შენი ფოტოთი." },
       ],
       links: [
         { href: "/t-shirt", label: "მაისურები" },
         { href: "/hoodie", label: "ჰუდები" },
-        { href: "/chiqaze-bechdva", label: "ჭიქაზე ბეჭდვა" },
+        ...ifMug({ href: "/chiqaze-bechdva", label: "ჭიქაზე ბეჭდვა" }),
         { href: "/telefonis-qeisebi", label: "ტელეფონის ქეისები" },
       ],
     },
@@ -2005,7 +2028,7 @@ export const PHOTO_PAGE: ServicePageCopy = {
       bullets: [
         { term: "მაღალი გარჩევადობა", text: "ატვირთე ფოტო პირდაპირ ტელეფონის კამერიდან. სოციალური ქსელიდან შენახული ან სქრინშოტი ხშირად ბუნდოვნად იბეჭდება." },
         { term: "კარგი განათება", text: "ნათელი, მკვეთრი ფოტო ყოველთვის უკეთ გამოდის, ვიდრე ბნელი." },
-        { term: "მთავარი დეტალი ცენტრში", text: "განსაკუთრებით ჭიქაზე და ქეისზე, სადაც კიდეები ნაკლებად ჩანს." },
+        { term: "მთავარი დეტალი ცენტრში", text: MUG_ORDERABLE ? "განსაკუთრებით ჭიქაზე და ქეისზე, სადაც კიდეები ნაკლებად ჩანს." : "განსაკუთრებით ქეისზე, სადაც კიდეები ნაკლებად ჩანს." },
       ],
       note: "ფოტო ცუდი ხარისხისაა და სხვა არ გაქვს? მოგვწერე — გეტყვით, როგორ დაიბეჭდება.",
     },
@@ -2016,11 +2039,17 @@ export const PHOTO_PAGE: ServicePageCopy = {
     {
       h2: "საჩუქრის იდეები ფოტოთი",
       bullets: [
-        { term: "დაბადების დღე", text: "მაისური ან ჭიქა საერთო ფოტოთი და წარწერით." },
-        { term: "ახალი წელი", text: "ოჯახის ფოტო მაისურებზე ან ჭიქების ნაკრები — თითოეულზე სხვა ფოტოთი." },
+        { term: "დაბადების დღე", text: MUG_ORDERABLE ? "მაისური ან ჭიქა საერთო ფოტოთი და წარწერით." : "მაისური ან ჰუდი საერთო ფოტოთი და წარწერით." },
+        {
+          term: "ახალი წელი",
+          text: MUG_ORDERABLE
+            ? "ოჯახის ფოტო მაისურებზე ან ჭიქების ნაკრები — თითოეულზე სხვა ფოტოთი."
+            : "ოჯახის ფოტო მაისურებზე — თითოეულზე სხვა ფოტოთი.",
+        },
         { term: "წყვილისთვის", text: "ორი მაისური ერთმანეთის ფოტოთი ან ერთი ფოტოს ორი ნახევრით." },
         { term: "მეგობრებისთვის", text: "ერთნაირი მაისურები მოგზაურობისთვის, წვეულებისთვის ან გამოსაშვებისთვის." },
       ],
+      links: [{ href: "/saakhaltslo-sachukari-fototi", label: "საახალწლო საჩუქარი ფოტოთი" }],
     },
     {
       h2: "მოვლა",
@@ -2070,7 +2099,7 @@ export const AI_DESIGN_PAGE: ServicePageCopy = {
   },
   name: SERVICE_PAGE_NAMES["ai-dizaini"],
   h1: "AI დიზაინი მაისურზე",
-  intro: `maika.ge-ზე დიზაინს ხელოვნური ინტელექტი (AI) გიქმნის — უფასოდ, პირდაპირ საიტზე. დაწერე, რა გინდა, ან ატვირთე ფოტო, და AI მზა სურათს შეგიქმნის. მერე ერთი ღილაკით გადაიტან მაისურზე, ჰუდზე, ჭიქაზე ან ქეისზე, ეკრანზევე ნახავ, როგორ გამოჩნდება, და შეუკვეთავ ერთი ცალიდანაც. შეკვეთა მზადდება ${LEAD_TIME_KA}ში. 15 წელია ვკერავთ და ვბეჭდავთ თბილისში.`,
+  intro: `maika.ge-ზე დიზაინს ხელოვნური ინტელექტი (AI) გიქმნის — უფასოდ, პირდაპირ საიტზე. დაწერე, რა გინდა, ან ატვირთე ფოტო, და AI მზა სურათს შეგიქმნის. მერე ერთი ღილაკით გადაიტან ${MUG_ORDERABLE ? "მაისურზე, ჰუდზე, ჭიქაზე" : "მაისურზე, ჰუდზე"} ან ქეისზე, ეკრანზევე ნახავ, როგორ გამოჩნდება, და შეუკვეთავ ერთი ცალიდანაც. შეკვეთა მზადდება ${LEAD_TIME_KA}ში. 15 წელია ვკერავთ და ვბეჭდავთ თბილისში.`,
   heroLinks: [DESIGNER_LINK, ...CONTACT_LINKS.slice(0, 1)],
   images: [
     { src: "/showroom/tee-white-front.webp", alt: "თეთრი მაისური AI დიზაინის დასაბეჭდად — maika.ge", width: 646, height: 948 },
@@ -2104,7 +2133,7 @@ export const AI_DESIGN_PAGE: ServicePageCopy = {
         { term: "მეგობრებისთვის", text: "ერთ სტილში შექმნილი დიზაინები ერთნაირი მაისურებისთვის." },
         { term: "გუნდისთვის", text: "საკუთარი ემბლემა ან ილუსტრაცია, რომელიც სხვას არ ექნება." },
       ],
-      links: [{ href: "/hoodie", label: "ჰუდები" }, { href: "/chiqaze-bechdva", label: "ჭიქაზე ბეჭდვა" }],
+      links: [{ href: "/hoodie", label: "ჰუდები" }, ...ifMug({ href: "/chiqaze-bechdva", label: "ჭიქაზე ბეჭდვა" })],
     },
     {
       h2: "წარწერა დიზაინზე",
@@ -2214,6 +2243,194 @@ export const NAME_NUMBER_PAGE: ServicePageCopy = {
   serviceType: "გვარის და ნომრის დაბეჭდვა სპორტულ მაისურზე",
 };
 
+// ── /saakhaltslo-sachukari-fototi — New Year gift with your own photo ──────
+// December demand: "საახალწლო საჩუქარი საკუთარი ფოტოთი — სად შევუკვეთო
+// საქართველოში?" — Google and AI assistants named Etsy / Amazon / gift shops,
+// never maika.ge. Rules on top of the phase-4 ones: no order deadline before
+// New Year, no promotion, no product price (only a link to the price table
+// on /maisurebze-bechdva); the courier prices are FAQ_DELIVERY_PRICES'.
+// Packaging (owner, 07.12): every finished order goes in the same matte black
+// paper bag with white handles and the white maika.ge logo; for New Year the bag
+// has snowflakes printed on it. No gift boxes — nothing else is promised.
+//
+// The product list is the constructor's own (ORDERABLE_PRODUCTS): a paused
+// product (Mug, TEMP_UNAVAILABLE_PRODUCTS) is left out and comes back with no
+// edit here once it is unpaused. Kids' sizes / zip hoodies are mentioned only
+// while SUB_PRODUCTS carries such a brand.
+
+const NY_GIFT_PATH = "/saakhaltslo-sachukari-fototi";
+
+/** "a, b და c" */
+function joinKa(items: readonly string[]): string {
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} და ${items[items.length - 1]}` : (items[0] ?? "");
+}
+
+const hasBrand = (product: ProductType, re: RegExp): boolean => (SUB_PRODUCTS[product] ?? []).some((b) => re.test(b));
+const KIDS_TEE = hasBrand("T-Shirt", /KIDS/);
+const KIDS_HOODIE = hasBrand("Hoodie", /KIDS/);
+const ZIP_HOODIE = hasBrand("Hoodie", /Zipper/);
+
+/** Gift line per product, in the page's order; Sport (team kits) is not a gift item. */
+const NY_GIFT_ITEMS: readonly [ProductType, ServiceBullet, ServiceLink][] = [
+  [
+    "T-Shirt",
+    { term: "მაისური", text: `ოჯახის ფოტო, შინაური ცხოველი ან წარწერა — წინა მხარეს, ზურგზე ან ორივეზე${KIDS_TEE ? ", საბავშვო ზომებითაც" : ""}.` },
+    { href: "/t-shirt", label: "მაისურები" },
+  ],
+  [
+    "Hoodie",
+    { term: "ჰუდი", text: `თბილი ზამთრის საჩუქარი${ZIP_HOODIE ? ", ჩვეულებრივი ან ელვიანი" : ""}${KIDS_HOODIE ? ", საბავშვო ზომებითაც" : ""}.` },
+    { href: "/hoodie", label: "ჰუდები" },
+  ],
+  [
+    "Phone Case",
+    { term: "ტელეფონის ქეისი", text: "ფოტო, რომელიც ყოველდღე თან ექნება — ძირითადად iPhone, Xiaomi და Samsung მოდელებზე." },
+    { href: "/phone-case", label: "ტელეფონის ქეისები" },
+  ],
+  [
+    "Tote Bag",
+    { term: "ნაჭრის ჩანთა", text: "ყოველდღიური ჩანთა ფოტოთი ან საყვარელი ფრაზით." },
+    { href: "/tote-bag", label: "ნაჭრის ჩანთები" },
+  ],
+  [
+    "Mug",
+    { term: "ჭიქა", text: "ფოტოთი ან წარწერით — საჩუქარი, რომელსაც ყოველ დილით გამოიყენებენ." },
+    { href: "/mug", label: "ჭიქები" },
+  ],
+  [
+    "Cap",
+    { term: "კეპი", text: "მოკლე წარწერით ან პატარა გამოსახულებით წინა მხარეს." },
+    { href: "/cap", label: "კეპები" },
+  ],
+  [
+    "Apron",
+    { term: "წინსაფარი", text: "მისთვის, ვინც საახალწლო სუფრას ამზადებს — სახელით ან სასაცილო წარწერით." },
+    { href: "/apron", label: "წინსაფრები" },
+  ],
+];
+
+/** The gift lines the constructor can take an order for right now. */
+export const NY_GIFT_PRODUCTS: readonly ProductType[] = NY_GIFT_ITEMS.map(([t]) => t).filter((t) => ORDERABLE_PRODUCTS.includes(t));
+const nyGiftItems = NY_GIFT_ITEMS.filter(([t]) => NY_GIFT_PRODUCTS.includes(t));
+
+/** "მაისურზე, ჰუდზე და ნაჭრის ჩანთაზე" — orderable gift items with a back to print on. */
+const NY_TWO_SIDED_ON_KA = joinKa(NY_GIFT_PRODUCTS.filter((t) => !FRONT_ONLY_PRODUCTS.has(t)).map((t) => PRODUCT_KA[t].on));
+/** "კეპზე, წინსაფარზე და ქეისზე" — orderable gift items with one side. */
+const NY_ONE_SIDED_ON_KA = joinKa(NY_GIFT_PRODUCTS.filter((t) => FRONT_ONLY_PRODUCTS.has(t)).map((t) => PRODUCT_KA[t].on));
+
+const NY_PRICES_LINK: ServiceLink = { href: `/maisurebze-bechdva#${PRICES_ANCHOR}`, label: "ფასები ნივთების მიხედვით" };
+const NY_PACKAGING_KA =
+  "მზა შეკვეთას — მაისურს, ჰუდს, ქეისს თუ ჩანთას — გადმოგცემთ მქრქალ შავ ქაღალდის საახალწლო პარკში, ფიფქებით, თეთრი სახელურებითა და თეთრი maika.ge-ს ლოგოთი.";
+
+export const NY_PHOTO_GIFT_PAGE: ServicePageCopy = {
+  slug: "saakhaltslo-sachukari-fototi",
+  path: NY_GIFT_PATH,
+  seo: {
+    title: "საახალწლო საჩუქარი საკუთარი ფოტოთი — თბილისი | maika.ge",
+    description: `მაისური, ჰუდი, ქეისი ან ჩანთა შენი ფოტოთი, წარწერით ან AI დიზაინით — საჩუქარი ერთი ცალიდანაც. მზადდება ${LEAD_TIME_KA}ში, კურიერით მთელ საქართველოში.`,
+  },
+  name: SERVICE_PAGE_NAMES["saakhaltslo-sachukari-fototi"],
+  h1: "საახალწლო საჩუქარი შენი ფოტოთი — მაისური, ჰუდი, ქეისი",
+  intro: `ყველაზე პირადი საახალწლო საჩუქარი ის არის, რასაც თავად შექმნი: მაისური ოჯახის ფოტოთი, ჰუდი შინაური ცხოველის პორტრეტით ან ქეისი ფრაზით, რომელიც მხოლოდ თქვენ ორმა იცით. maika.ge-ზე ასეთ საჩუქარს ონლაინ, რამდენიმე წუთში შეუკვეთავ — ერთი ცალიდანაც. შეკვეთა მზადდება ${LEAD_TIME_KA}ში, კურიერით კი მთელ საქართველოში მიგიტანთ. 15 წელია ვკერავთ და ვბეჭდავთ თბილისში.`,
+  heroLinks: [DESIGNER_LINK, { href: "/ai-dizaini", label: "AI დიზაინი" }],
+  images: [
+    { src: "/services/phone-case-line-art.webp", alt: "ტელეფონის ქეისი ხაზოვანი ნახატით, დაბეჭდილი maika.ge-ზე — საახალწლო საჩუქრის იდეა", width: 900, height: 1200 },
+    { src: "/services/tote-red.webp", alt: "წითელი ნაჭრის ჩანთა ქართული წარწერით, დაბეჭდილი maika.ge-ზე — საჩუქარი საკუთარი წარწერით", width: 900, height: 1200 },
+  ],
+  sections: [
+    {
+      h2: "რა შეიძლება აჩუქო შენი ფოტოთი",
+      body: "ფოტოს, წარწერას ან ხელოვნური ინტელექტით (AI) შექმნილ დიზაინს ვბეჭდავთ ამ ნივთებზე — ყველა მათგანი ახლავე შეგიძლია შეუკვეთო ონლაინ:",
+      bullets: nyGiftItems.map(([, bullet]) => bullet),
+      links: nyGiftItems.map(([, , link]) => link),
+    },
+    {
+      h2: "საჩუქრის იდეები ახალი წლისთვის",
+      bullets: [
+        { term: "ოჯახის ფოტო", text: "ერთნაირი მაისურები ან ჰუდები საახალწლო ფოტოსთვის — ყველას თავისი ზომით, დიდებსაც და პატარებსაც." },
+        { term: "შინაური ცხოველი", text: "ძაღლის ან კატის ფოტო მაისურზე, ჰუდზე ან ქეისზე — ან მისი მულტფილმის სტილის პორტრეტი, AI-ით შექმნილი." },
+        { term: "წყვილისთვის", text: "ორი მაისური ერთმანეთის ფოტოთი, საერთო თარიღით ან ერთი ფოტოს ორი ნახევრით." },
+        { term: "შიდა ხუმრობა", text: "ფრაზა, რომელიც მხოლოდ თქვენ გესმით — მეგობრებისთვის ყველაზე სასაცილო საჩუქარი." },
+        { term: "ქართული წარწერა", text: "სახელი, ლექსის სტრიქონი ან საყვარელი ქართული სიტყვა — განსაკუთრებით უცხოეთში მცხოვრები ახლობლისთვის." },
+        { term: "საიდუმლო სანტა ოფისში", text: "ერთი ცალის შეკვეთაც შეიძლება, ამიტომ კოლეგისთვისაც გამოდის პატარა, მაგრამ პერსონალური საჩუქარი." },
+        { term: "ბავშვებისთვის", text: "ბავშვის საკუთარი ნახატი მის მაისურზე ან ჰუდზე — ან საყვარელი გმირი, AI-ით დახატული." },
+      ],
+      links: [
+        { href: "/maisurebi-kartuli-tsartserebit", label: "მაისურები ქართული წარწერით" },
+        { href: "/designs", label: "მზა დიზაინების კატალოგი" },
+        { href: "/blog/saakhaltslo-sachukari-sakutari-pototi", label: "მეტი იდეა ბლოგზე" },
+      ],
+    },
+    {
+      h2: "როგორ შევუკვეთო ონლაინ რამდენიმე წუთში",
+      steps: [
+        "აირჩიე ნივთი, ფერი და ზომა.",
+        "ატვირთე ფოტო, დაწერე წარწერა, ან აღწერე იდეა და AI დიზაინს უფასოდ შეგიქმნის.",
+        "განათავსე ფოტო ნივთზე — როგორ გამოჩნდება, ეკრანზევე ნახავ.",
+        "შეუკვეთე და გადაიხადე ონლაინ, ან მობრძანდი შოურუმში და ადგილზე შეუკვეთე.",
+      ],
+      links: [
+        DESIGNER_LINK,
+        { href: "/", label: "ყველა ნივთი მთავარ გვერდზე" },
+        { href: "/maisurze-potos-dabechdva", label: "მაისურზე ფოტოს დაბეჭდვა" },
+        { href: "/ai-dizaini", label: "AI დიზაინი მაისურზე" },
+      ],
+    },
+    {
+      h2: "როგორი ფოტო ჯობია",
+      bullets: [
+        { term: "მაღალი გარჩევადობა", text: "ატვირთე ორიგინალი ფოტო ტელეფონის გალერეიდან. სქრინშოტი ან სოციალური ქსელიდან შენახული სურათი ხშირად ბუნდოვნად იბეჭდება." },
+        { term: "კარგი განათება", text: "ნათელი და მკვეთრი ფოტო ყოველთვის უკეთ გამოდის, ვიდრე ბნელი ან მოძრაობაში გადაღებული." },
+        { term: "ფონის მოხსნა", text: "ფოტოს ფონს კონსტრუქტორში AI-ით მოხსნი — ნივთზე მხოლოდ ადამიანი ან ცხოველი დარჩება." },
+      ],
+      note: "ფოტო ცუდი ხარისხისაა და სხვა არ გაქვს? მოგვწერე — გეტყვით, როგორ დაიბეჭდება.",
+    },
+    {
+      h2: "ფასი",
+      body: "ფასი ნივთსა და მოდელზეა დამოკიდებული და ფასების ცხრილში ჩანს; ზუსტ ჯამს კონსტრუქტორი მაშინვე გაჩვენებს.",
+      links: [NY_PRICES_LINK],
+    },
+    {
+      h2: "ვადა, შეფუთვა და მიწოდება",
+      body: `შეკვეთა მზადდება ${LEAD_TIME_KA}ში. ${NY_PACKAGING_KA} ${COURIER_SENTENCE}`,
+    },
+    {
+      h2: "შოურუმი დინამო არენაზე",
+      body: `ნივთების ნახვა, შეკვეთა და მზა შეკვეთის აღება შოურუმშიც შეიძლება: ${SHOWROOM_KA}.`,
+      links: [CONTACT_PAGE_LINK],
+    },
+    {
+      h2: "საახალწლო საჩუქრები კომპანიისთვის",
+      body: "თანამშრომლებისთვის, პარტნიორებისთვის ან კლიენტებისთვის საჩუქრებს კომპანიის ლოგოთი ცალკე ვამზადებთ — ერთ სტილში, ინვოისით.",
+      links: [
+        { href: "/korporatiuli-sachukrebi", label: "კორპორატიული საჩუქრები" },
+        { href: "/blog/saakhaltslo-korporatiuli-sachukrebi", label: "საახალწლო კორპორატიული საჩუქრები — სტატია" },
+      ],
+    },
+  ],
+  faqHeading: "ხშირი კითხვები საახალწლო საჩუქარზე ფოტოთი",
+  faq: [
+    { q: "ერთი ცალის შეკვეთა შეიძლება?", a: "დიახ — ფოტოს, წარწერას ან AI დიზაინს ერთ ნივთზეც ვბეჭდავთ." },
+    { q: "რამდენ დღეში მზადდება?", a: `${LEAD_TIME_KA}. კონკრეტული დღისთვის თუ გჭირდება, შეკვეთამდე მოგვწერე.` },
+    {
+      q: "რა ხარისხის ფოტო მჭირდება?",
+      a: "ორიგინალი ფოტო ტელეფონიდან ან კამერიდან, კარგი განათებით. სქრინშოტი და სოციალური ქსელიდან შენახული სურათი ხშირად ბუნდოვნად იბეჭდება.",
+    },
+    { q: "საჩუქარს როგორ შეფუთავთ?", a: NY_PACKAGING_KA },
+    { q: "მიწოდება გაქვთ?", a: `დიახ. ${COURIER_SENTENCE} შეკვეთის აღება შოურუმშიც შეიძლება — დინამო არენა, მე-10 კარი.` },
+    {
+      q: "ორმხრივი ბეჭდვა შეიძლება?",
+      a: `დიახ — ${NY_TWO_SIDED_ON_KA} წინა მხარესაც და ზურგზეც შეიძლება დაბეჭდვა; ზურგზე ბეჭდვა ფასს ზრდის.${NY_ONE_SIDED_ON_KA ? ` ${NY_ONE_SIDED_ON_KA} ერთი მხარე იბეჭდება.` : ""}`,
+    },
+  ],
+  cta: {
+    h2: "შექმენი საჩუქარი ახლავე",
+    body: "ატვირთე ფოტო, ნახე ნივთზე და შეუკვეთე რამდენიმე წუთში. კითხვა თუ გაქვს, მოგვწერე.",
+    links: [DESIGNER_LINK, ...CONTACT_LINKS],
+  },
+  serviceType: "საახალწლო საჩუქარი ფოტოთი — ბეჭდვა მაისურზე, ჰუდზე და ქეისზე",
+};
+
 /** Every service page, keyed by slug (SERVICE_PAGE_SLUGS order). */
 export const SERVICE_PAGES: Readonly<Record<ServicePageSlug, ServicePageCopy>> = {
   "maisurebze-bechdva": PRINTING_PAGE,
@@ -2234,6 +2451,7 @@ export const SERVICE_PAGES: Readonly<Record<ServicePageSlug, ServicePageCopy>> =
   "maisurze-potos-dabechdva": PHOTO_PAGE,
   "ai-dizaini": AI_DESIGN_PAGE,
   "gvari-da-nomeri": NAME_NUMBER_PAGE,
+  "saakhaltslo-sachukari-fototi": NY_PHOTO_GIFT_PAGE,
 };
 
 /** The pages in SERVICE_PAGE_SLUGS order. */

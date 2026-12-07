@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ArrowLeft } from "lucide-react";
 import SeoHead, { SITE_URL } from "@/components/SeoHead";
@@ -95,6 +95,14 @@ function ServiceGallery({ images }: { images: ServiceImage[] }) {
 }
 
 function ServicePageView({ page }: { page: ServicePageCopy }) {
+  const { hash } = useLocation();
+  // The route is lazy-loaded: on /maisurebze-bechdva#prices the browser's own
+  // hash scroll fires before the section exists. Re-scroll once rendered.
+  useEffect(() => {
+    if (!hash) return;
+    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: "start" });
+  }, [hash]);
+
   return (
     <div className="min-h-screen bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-white">
       <SeoHead
@@ -159,7 +167,7 @@ function ServicePageView({ page }: { page: ServicePageCopy }) {
 
         <div className="space-y-8 text-sm leading-relaxed text-gray-600 dark:text-white/60">
           {page.sections.map((s) => (
-            <section key={s.h2} className="space-y-3">
+            <section key={s.h2} id={s.id} className="space-y-3 scroll-mt-20">
               <h2 className="text-xl font-bold leading-snug text-gray-900 dark:text-white">{s.h2}</h2>
               {s.body !== undefined && <p>{s.body}</p>}
               {s.table && s.table.rows.length > 0 && (
