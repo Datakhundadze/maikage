@@ -524,7 +524,7 @@ export function servicePageHtml(page, { esc, link, style }, servicesHtml = "", c
     page.images?.length ? imagesHtml(page.images, { esc, style }) : "",
     ...page.sections.map((s) =>
       [
-        `<section>`,
+        s.id ? `<section id="${esc(s.id)}">` : `<section>`,
         `<h2 style="${style.h2}">${esc(s.h2)}</h2>`,
         s.body !== undefined ? `<p style="${style.p}">${esc(s.body)}</p>` : "",
         s.table?.rows?.length ? serviceTableHtml(s.table, { esc, style }) : "",

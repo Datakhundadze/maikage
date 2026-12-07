@@ -19,6 +19,8 @@ import {
   BASKETBALL_KITS_GALLERY,
   FOOTBALL_KITS_GALLERY,
   ORDERABLE_PRODUCTS,
+  NY_GIFT_PRODUCTS,
+  PRICES_ANCHOR,
   PRICE_TABLE,
   PRICE_TABLE_ROWS,
   PRINTING_PAGE,
@@ -48,7 +50,8 @@ import { LANDING_SEO_OVERRIDES_KA, landingSeo } from "@/lib/landingSeo";
 import { FAQ_DELIVERY_PRICES, FAQ_PAGE } from "@/lib/faqContent";
 import { fromPrice } from "@/lib/landingPrice";
 import { PRICES, calculatePrice, getBackPrintExtras } from "@/lib/pricing";
-import { EN_PATH_FOR_KA } from "@/lib/enPages";
+import { EN_PAGES, EN_PATH_FOR_KA } from "@/lib/enPages";
+import { EN_SERVICE_MENU } from "@/lib/enRoutePaths";
 import { LEAD_TIME_KA } from "@/lib/leadTime";
 import { productTypeKa } from "@/lib/i18n";
 import { FRONT_ONLY_PRODUCTS, HIDDEN_PRODUCTS, PRODUCTS, SUB_PRODUCTS, TEMP_UNAVAILABLE_PRODUCTS } from "@/lib/catalog";
@@ -130,11 +133,20 @@ const KNOWN_PATHS = new Set([
   "/designs",
   ...landingRoutes(app).map((r) => r.path),
   ...SERVICE_PAGE_LIST.map((p) => p.path),
-  // Design pages that exist (listed in the committed sitemap).
+  // Design pages and blog articles that exist (listed in the committed sitemap).
   ...sitemapLocs(source("public/sitemap.xml"))
-    .filter((l) => l.startsWith("https://maika.ge/design/"))
+    .filter((l) => l.startsWith("https://maika.ge/design/") || l.startsWith("https://maika.ge/blog/"))
     .map((l) => l.slice("https://maika.ge".length)),
 ]);
+
+/** An internal link's target: the path is a known route; a #fragment is a section id on that service page. */
+function isKnownTarget(href: string): boolean {
+  const [pathPart, fragment] = href.split("#");
+  if (!KNOWN_PATHS.has(pathPart)) return false;
+  if (fragment === undefined) return true;
+  const target = SERVICE_PAGE_LIST.find((p) => p.path === pathPart);
+  return !!target && target.sections.some((s) => s.id === fragment);
+}
 
 describe("service pages — data", () => {
   it("SERVICE_PAGE_SLUGS, SERVICE_PAGES and the names agree", () => {
@@ -213,7 +225,7 @@ describe("service pages — data", () => {
     for (const p of SERVICE_PAGE_LIST) {
       const links = [...p.heroLinks, ...p.sections.flatMap((s) => s.links ?? []), ...p.cta.links];
       for (const l of links) {
-        if (l.href.startsWith("/")) expect(KNOWN_PATHS.has(l.href), `${p.path} → ${l.href}`).toBe(true);
+        if (l.href.startsWith("/")) expect(isKnownTarget(l.href), `${p.path} → ${l.href}`).toBe(true);
         else expect(l.href).toMatch(/^(tel:\+\d+|https:\/\/)/);
       }
     }
@@ -946,7 +958,7 @@ describe("phase 4 industry pages", () => {
   const pages = SERVICE_PAGE_LIST.filter((p) => p.path in PHASE4);
 
   it("registered last, in order, with a menu link and an English twin each", () => {
-    expect(SERVICE_PAGE_LIST.slice(-5).map((p) => p.path)).toEqual(Object.keys(PHASE4));
+    expect(SERVICE_PAGE_LIST.slice(-6, -1).map((p) => p.path)).toEqual(Object.keys(PHASE4));
     for (const [path, { en }] of Object.entries(PHASE4)) {
       expect(ALL_SERVICE_LINKS.some((l) => l.href === path), path).toBe(true);
       expect(EN_PATH_FOR_KA[path], path).toBe(en);
@@ -1123,5 +1135,121 @@ describe("kit galleries — real finished kits", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(FOOTBALL_KITS_GALLERY[2].alt);
     expect(dialog).toHaveTextContent(`3 / ${FOOTBALL_KITS_GALLERY.length}`);
+  });
+});
+
+// ── /saakhaltslo-sachukari-fototi ↔ /en/new-year-photo-gift (07.12) ─────────
+// December demand: "საახალწლო საჩუქარი საკუთარი ფოტოთი — სად შევუკვეთო?".
+// No order deadline, no promotion, no product price (a link to the price
+// table only), the constructor's product list, the owner's packaging line.
+
+describe("New Year photo gift page", () => {
+  const p = SERVICE_PAGES["saakhaltslo-sachukari-fototi"];
+  const en = EN_PAGES["/en/new-year-photo-gift"];
+  const text = pageTexts(p).join("\n");
+  const enText = JSON.stringify(en);
+  const hrefs = new Set(allLinks(p).map((l) => l.href));
+
+  it("registered last, menu link, English twin with hreflang", () => {
+    expect(SERVICE_PAGE_LIST[SERVICE_PAGE_LIST.length - 1]).toBe(p);
+    expect(p.path).toBe("/saakhaltslo-sachukari-fototi");
+    expect(MORE_SERVICE_LINKS.some((l) => l.href === p.path)).toBe(true);
+    expect(EN_PATH_FOR_KA[p.path]).toBe("/en/new-year-photo-gift");
+    expect(en.kaPath).toBe(p.path);
+    expect(EN_SERVICE_MENU.some((l) => l.href === en.path)).toBe(true);
+  });
+
+  it("title, description, H1", () => {
+    expect(p.h1).toBe("საახალწლო საჩუქარი შენი ფოტოთი — მაისური, ჰუდი, ქეისი");
+    expect(p.seo.title.startsWith("საახალწლო საჩუქარი საკუთარი ფოტოთი")).toBe(true);
+    expect(p.seo.title.length).toBeLessThanOrEqual(60);
+    expect(p.seo.description.length).toBeGreaterThanOrEqual(130);
+    expect(p.seo.description.length).toBeLessThanOrEqual(155);
+    expect(en.seo.title.length).toBeLessThanOrEqual(60);
+  });
+
+  it("~450–700 words, 6 FAQ on the owner's questions", () => {
+    const words = pageTexts(p).slice(4).join(" ").split(/\s+/).filter(Boolean).length;
+    expect(words, `${words} words`).toBeGreaterThanOrEqual(450);
+    expect(words, `${words} words`).toBeLessThanOrEqual(700);
+    expect(p.faq.map((f) => f.q)).toEqual([
+      "ერთი ცალის შეკვეთა შეიძლება?",
+      "რამდენ დღეში მზადდება?",
+      "რა ხარისხის ფოტო მჭირდება?",
+      "საჩუქარს როგორ შეფუთავთ?",
+      "მიწოდება გაქვთ?",
+      "ორმხრივი ბეჭდვა შეიძლება?",
+    ]);
+    expect(en.faq).toHaveLength(p.faq.length);
+  });
+
+  it("products = the constructor's orderable items; a paused one (mug) is not offered", () => {
+    const gift = ORDERABLE_PRODUCTS.filter((t) => t !== "Sport");
+    expect([...NY_GIFT_PRODUCTS].sort()).toEqual([...gift].sort());
+    const productSection = p.sections[0];
+    expect(productSection.bullets).toHaveLength(gift.length);
+    for (const t of PRODUCTS.map((x) => x.type)) {
+      if (HIDDEN_PRODUCTS.has(t) || TEMP_UNAVAILABLE_PRODUCTS.has(t)) expect(NY_GIFT_PRODUCTS).not.toContain(t);
+    }
+    if (TEMP_UNAVAILABLE_PRODUCTS.has("Mug")) {
+      expect(text).not.toMatch(/ჭიქ/);
+      expect(hrefs.has("/mug")).toBe(false);
+      expect(enText).not.toMatch(/\bmugs?\b/i);
+    }
+    // Kids' sizes only while the catalog has a KIDS brand.
+    expect(text.includes("საბავშვო ზომებით")).toBe((SUB_PRODUCTS["T-Shirt"] ?? []).some((b) => /KIDS/.test(b)));
+  });
+
+  it("no deadline, no promotion, no product price — only the courier prices", () => {
+    for (const t of [text, enText]) {
+      expect(t).not.toMatch(/დეკემბ|იანვ|31|ბოლო ვადა|ბოლო დღე|deadline|December|January|last order/i);
+      expect(t).not.toMatch(/ფასდაკლ|აქცი|პრომო|discount|promo|sale\b|%/i);
+      expect(t).not.toMatch(/ყუთ|gift box/i);
+    }
+    const amounts = [...text.matchAll(/(\d+)\s*₾/g)].map((m) => Number(m[1]));
+    expect(amounts.sort()).toEqual([FAQ_DELIVERY_PRICES.courier_tbilisi, FAQ_DELIVERY_PRICES.courier_outside, FAQ_DELIVERY_PRICES.courier_tbilisi, FAQ_DELIVERY_PRICES.courier_outside].sort());
+    expect(text).not.toMatch(/ლარ/);
+    for (const m of text.matchAll(/[\d–-]+\s*(?:სამუშაო\s*)?დღე/g)) expect(m[0]).toBe(LEAD_TIME_KA);
+    expect(text).not.toMatch(/ტანსაცმელზე|ნარეცხ|სუბლიმ/);
+    expect(enText).not.toMatch(/sublimat/i);
+  });
+
+  it("packaging: the owner's bag only; showroom at Dinamo Arena gate 10", () => {
+    const pack = p.faq.find((f) => f.q === "საჩუქარს როგორ შეფუთავთ?")!.a;
+    expect(pack).toBe("მზა მაისურს გადმოგცემთ მქრქალ შავ ქაღალდის პარკში, თეთრი სახელურებითა და თეთრი maika.ge-ს ლოგოთი.");
+    expect(text).toContain("დინამო არენა, მე-10 კარი");
+  });
+
+  it("links out: constructor, home, AI design, photo printing, prices anchor, corporate gifts + blog", () => {
+    for (const h of ["/t-shirt", "/", "/ai-dizaini", "/maisurze-potos-dabechdva", "/maisurebze-bechdva#prices", "/korporatiuli-sachukrebi", "/blog/saakhaltslo-korporatiuli-sachukrebi"]) {
+      expect(hrefs.has(h), h).toBe(true);
+    }
+    expect(PRINTING_PAGE.sections.find((s) => s.id === PRICES_ANCHOR)?.table).toBe(PRICE_TABLE);
+    const enHrefs = new Set([...en.heroLinks, ...en.sections.flatMap((s) => s.links ?? []), ...en.cta.links].map((l) => l.href));
+    expect(enHrefs.has("/en/t-shirt-printing#prices")).toBe(true);
+    expect(EN_PAGES["/en/t-shirt-printing"].sections.some((s) => s.id === "prices")).toBe(true);
+  });
+
+  it("links in: home / header menu, /maisurze-potos-dabechdva and /korporatiuli-sachukrebi (content + related block)", () => {
+    for (const slug of ["maisurze-potos-dabechdva", "korporatiuli-sachukrebi"] as const) {
+      expect(allLinks(SERVICE_PAGES[slug]).some((l) => l.href === p.path), slug).toBe(true);
+      expect(printServiceLinksFor(`/${slug}`).some((l) => l.href === p.path), slug).toBe(true);
+    }
+    expect(printServiceLinksFor(p.path).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("static HTML: the price table section carries its anchor", () => {
+    const html = servicePageHtml(PRINTING_PAGE, { esc, link, style });
+    expect(html).toContain(`<section id="${PRICES_ANCHOR}">\n<h2 style="">ფასები</h2>`);
+    const own = servicePageHtml(p, { esc, link, style });
+    expect(own).toContain(link("/maisurebze-bechdva#prices", "ფასები ნივთების მიხედვით"));
+  });
+
+  it("images: existing site photos, Georgian alt, no client names", () => {
+    for (const img of p.images ?? []) {
+      expect(readFileSync(path.join(ROOT, "public", img.src)).length).toBeGreaterThan(0);
+      expect(img.alt).toMatch(/[ა-ჰ]/);
+    }
+    expect(p.images?.length).toBeGreaterThanOrEqual(1);
   });
 });

@@ -15,7 +15,14 @@
 //   other pages carry no amount, like their phase-2 Georgian twins.
 // - Owner-confirmed facts only. Partner brands: Dinamo and Nike only.
 // - Every page names its Georgian twin (kaPath) for hreflang.
-import type { ProductType } from "@/lib/catalog";
+import {
+  FRONT_ONLY_PRODUCTS,
+  HIDDEN_PRODUCTS,
+  PRODUCTS,
+  SUB_PRODUCTS,
+  TEMP_UNAVAILABLE_PRODUCTS,
+  type ProductType,
+} from "@/lib/catalog";
 import type { FaqItem } from "@/lib/faqContent";
 import { FAQ_DELIVERY_PRICES, faqPageSchema } from "@/lib/faqContent";
 import { fromPrice } from "@/lib/landingPrice";
@@ -158,6 +165,7 @@ export const EN_HUB: EnPageCopy = {
         { href: "/en/photo-t-shirt-printing", label: "Photo T-shirt printing" },
         { href: "/en/ai-t-shirt-design", label: "AI T-shirt design" },
         { href: "/en/name-and-number-printing", label: "Name & number printing" },
+        { href: "/en/new-year-photo-gift", label: "New Year photo gift" },
       ],
     },
     {
@@ -238,6 +246,7 @@ export const EN_TSHIRT: EnPageCopy = {
       ],
     },
     {
+      id: "prices", // = serviceCopy PRICES_ANCHOR (the anchor /en/new-year-photo-gift links to)
       h2: "Prices",
       bullets: priceBullets([
         ["Printed T-shirt", "T-Shirt", true],
@@ -1080,6 +1089,168 @@ export const EN_NAME_NUMBER: EnPageCopy = {
   serviceType: "Name and number printing on sports jerseys",
 };
 
+// ── /en/new-year-photo-gift ↔ /saakhaltslo-sachukari-fototi ────────────────
+// Same facts and rules as the Georgian page: no order deadline, no promotion,
+// no product price (a link to the price list), courier prices from
+// FAQ_DELIVERY_PRICES, the product list from the constructor's own filter
+// (a paused product — Mug — drops out and returns on its own).
+
+const EN_ORDERABLE: readonly ProductType[] = PRODUCTS.map((p) => p.type).filter(
+  (t) => !HIDDEN_PRODUCTS.has(t) && !TEMP_UNAVAILABLE_PRODUCTS.has(t),
+);
+const enHasBrand = (product: ProductType, re: RegExp): boolean => (SUB_PRODUCTS[product] ?? []).some((b) => re.test(b));
+
+/** "a, b and c" */
+function joinEn(items: readonly string[]): string {
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : (items[0] ?? "");
+}
+
+/** Gift line per product (lower-case name for sentences), in the page's order. */
+const EN_NY_GIFT_ITEMS: readonly [ProductType, string, ServiceBullet, ServiceLink][] = [
+  [
+    "T-Shirt",
+    "T-shirts",
+    { term: "T-shirt", text: `a family photo, your pet or a line of text — on the front, the back or both${enHasBrand("T-Shirt", /KIDS/) ? ", in kids' sizes too" : ""}.` },
+    { href: "/t-shirt", label: "T-shirts" },
+  ],
+  [
+    "Hoodie",
+    "hoodies",
+    { term: "Hoodie", text: `a warm winter gift${enHasBrand("Hoodie", /Zipper/) ? ", pullover or zip-up" : ""}${enHasBrand("Hoodie", /KIDS/) ? ", in kids' sizes too" : ""}.` },
+    { href: "/hoodie", label: "Hoodies" },
+  ],
+  [
+    "Phone Case",
+    "phone cases",
+    { term: "Phone case", text: "a photo they carry every day — mainly iPhone, Xiaomi and Samsung models." },
+    { href: "/phone-case", label: "Phone cases" },
+  ],
+  [
+    "Tote Bag",
+    "tote bags",
+    { term: "Tote bag", text: "an everyday bag with a photo or a favourite phrase." },
+    { href: "/tote-bag", label: "Tote bags" },
+  ],
+  [
+    "Mug",
+    "mugs",
+    { term: "Mug", text: "with a photo or text — a gift they use every morning." },
+    { href: "/mug", label: "Mugs" },
+  ],
+  [
+    "Cap",
+    "caps",
+    { term: "Cap", text: "a short line of text or a small image on the front." },
+    { href: "/cap", label: "Caps" },
+  ],
+  [
+    "Apron",
+    "aprons",
+    { term: "Apron", text: "for whoever cooks the New Year feast — with their name or a funny line." },
+    { href: "/apron", label: "Aprons" },
+  ],
+];
+const enNyGiftItems = EN_NY_GIFT_ITEMS.filter(([t]) => EN_ORDERABLE.includes(t));
+const EN_NY_TWO_SIDED = joinEn(enNyGiftItems.filter(([t]) => !FRONT_ONLY_PRODUCTS.has(t)).map(([, n]) => n));
+const EN_NY_ONE_SIDED = joinEn(enNyGiftItems.filter(([t]) => FRONT_ONLY_PRODUCTS.has(t)).map(([, n]) => n));
+const EN_NY_PACKAGING =
+  "Finished T-shirts are handed over in a matte black paper bag with white handles and the white maika.ge logo.";
+
+export const EN_NY_GIFT: EnPageCopy = {
+  slug: "new-year-photo-gift",
+  path: "/en/new-year-photo-gift",
+  kaPath: "/saakhaltslo-sachukari-fototi",
+  seo: {
+    title: "New Year Gift with Your Own Photo in Tbilisi | maika.ge",
+    description: `A T-shirt, hoodie, phone case or tote bag with your photo, text or an AI-made design — even a single piece. Ready in ${LEAD_TIME_EN}, delivered across Georgia.`,
+  },
+  name: "New Year photo gift",
+  h1: "New Year gift with your own photo — T-shirt, hoodie, phone case",
+  intro: `The most personal New Year gift is one you make yourself: a T-shirt with a family photo, a hoodie with your pet's portrait, or a phone case with a phrase only the two of you understand. On maika.ge you order it online in a few minutes — even a single piece. Orders are ready in ${LEAD_TIME_EN}, and we deliver by courier across Georgia. We have been sewing and printing in Tbilisi for 15 years.`,
+  heroLinks: [DESIGNER, { href: "/en/ai-t-shirt-design", label: "AI design" }],
+  images: [
+    { src: "/services/phone-case-line-art.webp", alt: "Phone case with a line drawing, printed at maika.ge — a New Year gift idea", width: 900, height: 1200 },
+    { src: "/services/tote-red.webp", alt: "Red tote bag with a Georgian inscription, printed at maika.ge — a gift with your own text", width: 900, height: 1200 },
+  ],
+  sections: [
+    {
+      h2: "What you can gift with your photo",
+      body: "We print a photo, text or a design made with AI on these items — every one of them can be ordered online right now:",
+      bullets: enNyGiftItems.map(([, , b]) => b),
+      links: enNyGiftItems.map(([, , , l]) => l),
+    },
+    {
+      h2: "New Year gift ideas",
+      bullets: [
+        { term: "Family photo", text: "matching T-shirts or hoodies for the New Year photo — everyone in their own size, big and small." },
+        { term: "Your pet", text: "your dog or cat on a T-shirt, hoodie or phone case — or a cartoon-style portrait made with AI." },
+        { term: "For a couple", text: "two T-shirts with each other's photo, a shared date, or two halves of one photo." },
+        { term: "Inside jokes", text: "a phrase only your friends get — the funniest gift of the evening." },
+        { term: "Georgian inscriptions", text: "a name, a line of poetry or a favourite Georgian word — especially for someone living abroad." },
+        { term: "Secret Santa at the office", text: "a single piece is fine, so even a small gift for a colleague can be personal." },
+        { term: "For kids", text: "a child's own drawing on their T-shirt or hoodie — or a favourite character drawn by AI." },
+      ],
+      links: [
+        { href: "/en/georgian-alphabet-t-shirts", label: "Georgian alphabet T-shirts" },
+        { href: "/designs", label: "Browse the design catalogue" },
+      ],
+    },
+    {
+      h2: "How to order online in a few minutes",
+      steps: [
+        "Choose the item, colour and size.",
+        "Upload a photo, type your text, or describe an idea and let the AI create a design for free.",
+        "Place the photo on the item — you see exactly how it will look.",
+        "Order and pay online, or come to the showroom and order in person.",
+      ],
+      links: [DESIGNER, { href: "/en/photo-t-shirt-printing", label: "Photo T-shirt printing" }, { href: "/en/ai-t-shirt-design", label: "AI T-shirt design" }],
+    },
+    {
+      h2: "Which photo works best",
+      bullets: [
+        { term: "High resolution", text: "upload the original from your phone's gallery. Screenshots and images saved from social media often print blurry." },
+        { term: "Good light", text: "a bright, sharp photo always prints better than a dark or blurred one." },
+        { term: "Background removal", text: "remove a photo's background with AI right in the designer — only the person or the pet stays on the item." },
+      ],
+      note: "Only have a low-quality photo? Message us and we will tell you how it will print.",
+    },
+    {
+      h2: "Price",
+      body: "The price depends on the item and the model and is listed on our printing page; the designer shows the exact total instantly.",
+      links: [{ href: "/en/t-shirt-printing#prices", label: "Prices by item" }],
+    },
+    { h2: "Lead time, packaging and delivery", body: `Orders are ready in ${LEAD_TIME_EN}. ${EN_NY_PACKAGING} ${COURIER_EN}` },
+    {
+      h2: "Showroom at Dinamo Arena",
+      body: `You can see the items, order and pick up your order at our showroom: ${SHOWROOM_EN}. Open ${HOURS_EN}.`,
+      links: [{ href: "/contact", label: "Map and directions" }],
+    },
+    {
+      h2: "New Year gifts for companies",
+      body: "Gifts with your company logo for employees, partners or clients are a separate service — in one style, with an invoice.",
+      links: [CORPORATE],
+    },
+  ],
+  faqHeading: "New Year photo gifts — FAQ",
+  faq: [
+    { q: "Can I order a single piece?", a: "Yes — we print a photo, text or an AI design on a single item." },
+    { q: "How long does it take?", a: `${LEAD_TIME_EN}. Need it for a specific day? Message us before you order.` },
+    { q: "What photo quality do I need?", a: "The original photo from your phone or camera, in good light. Screenshots and images saved from social media often print blurry." },
+    { q: "How is the gift packed?", a: EN_NY_PACKAGING },
+    { q: "Do you deliver?", a: `Yes. ${COURIER_EN} You can also pick up at the showroom — Dinamo Arena, Gate 10.` },
+    {
+      q: "Can you print on both sides?",
+      a: `Yes — ${EN_NY_TWO_SIDED} can be printed on the front and the back; a back print adds to the price.${EN_NY_ONE_SIDED ? ` ${EN_NY_ONE_SIDED.charAt(0).toUpperCase()}${EN_NY_ONE_SIDED.slice(1)} have one printable side.` : ""}`,
+    },
+  ],
+  cta: {
+    h2: "Create your gift now",
+    body: "Upload a photo, see it on the item and order in a few minutes. Questions? Message us.",
+    links: [DESIGNER, ...CONTACT_LINKS],
+  },
+  serviceType: "New Year photo gifts — printing on T-shirts, hoodies and phone cases",
+};
+
 // ── Lists, links, JSON-LD ───────────────────────────────────────────────────
 
 /** Every English page, hub first. */
@@ -1100,6 +1271,7 @@ export const EN_PAGE_LIST: readonly EnPageCopy[] = [
   EN_PHOTO,
   EN_AI_DESIGN,
   EN_NAME_NUMBER,
+  EN_NY_GIFT,
 ];
 
 /** path → page, for the router. */
