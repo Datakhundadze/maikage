@@ -1283,8 +1283,25 @@ describe("New Year photo gift page", () => {
 
 describe("mug pause hides the mug offers", () => {
   const paused = TEMP_UNAVAILABLE_PRODUCTS.has("Mug");
-  const kaPages = ["maisurze-potos-dabechdva", "ai-dizaini", "maisurebi-kartuli-tsartserebit"] as const;
-  const enPaths = ["/en/photo-t-shirt-printing", "/en/ai-t-shirt-design", "/en/georgian-alphabet-t-shirts", "/en/t-shirt-printing", "/en"];
+  const kaPages = [
+    "maisurze-potos-dabechdva",
+    "ai-dizaini",
+    "maisurebi-kartuli-tsartserebit",
+    // Business pages too (owner, 07.12: no mugs at all, not for companies either).
+    "korporatiuli-sachukrebi",
+    "restornis-da-kafes-forma",
+    "ghonisdziebis-maisurebi",
+  ] as const;
+  const enPaths = [
+    "/en/photo-t-shirt-printing",
+    "/en/ai-t-shirt-design",
+    "/en/georgian-alphabet-t-shirts",
+    "/en/t-shirt-printing",
+    "/en",
+    "/en/corporate-merch",
+    "/en/restaurant-cafe-uniforms",
+    "/en/event-t-shirts",
+  ];
 
   it("follows the catalog flag", () => {
     expect(MUG_ORDERABLE).toBe(ORDERABLE_PRODUCTS.includes("Mug"));
@@ -1319,6 +1336,13 @@ describe("mug pause hides the mug offers", () => {
     const prices = EN_PAGES["/en/t-shirt-printing"].sections.find((s) => s.id === "prices")!;
     expect(prices.bullets!.map((b) => b.term)).not.toContain("Mug");
     expect(prices.bullets!.length).toBeGreaterThan(0);
+  });
+
+  it("menu descriptions never offer a mug, except the mug page's own entry (static text)", () => {
+    for (const l of ALL_SERVICE_LINKS.filter((x) => x.href !== "/chiqaze-bechdva")) {
+      expect(l.description, l.href).not.toMatch(/ჭიქ/);
+    }
+    expect(ALL_SERVICE_LINKS.some((l) => l.href === "/chiqaze-bechdva")).toBe(true);
   });
 
   it("the dedicated mug pages stay (owner: route, SEO and service page are kept)", () => {

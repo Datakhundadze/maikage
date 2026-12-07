@@ -540,7 +540,7 @@ export const EN_CORPORATE: EnPageCopy = {
   kaPath: "/korporatiuli-sachukrebi",
   seo: {
     title: "Branded Merch & Corporate Gifts with Your Logo in Tbilisi | maika.ge",
-    description: "Branded T-shirts, polos, hoodies, caps, mugs and tote bags with your company logo in Tbilisi — DTF, screen printing and embroidery. Invoice, contract and waybill.",
+    description: `Branded T-shirts, polos, hoodies, caps, ${EN_MUG_ORDERABLE ? "mugs " : ""}and tote bags with your company logo in Tbilisi — DTF, screen printing and embroidery. Invoice, contract and waybill.`,
   },
   name: "Branded merch & corporate gifts",
   h1: "Branded merch and corporate gifts in Tbilisi",
@@ -553,7 +553,7 @@ export const EN_CORPORATE: EnPageCopy = {
         { term: "T-shirts and polos", text: "logo on the front, back or both." },
         { term: "Hoodies and bombers", text: "printed or embroidered." },
         { term: "Caps", text: "printed or embroidered logo." },
-        { term: "Mugs", text: "your logo on an everyday office item." },
+        ...ifMug({ term: "Mugs", text: "your logo on an everyday office item." }),
         { term: "Tote bags", text: "for conferences, shops and events." },
         { term: "Phone cases", text: "an everyday item with your brand on it." },
         { term: "Vests and raincoats", text: "made to order for staff, volunteers and campaigns." },
@@ -583,7 +583,7 @@ export const EN_CORPORATE: EnPageCopy = {
   ],
   faqHeading: "Corporate orders — FAQ",
   faq: [
-    { q: "What can we brand with our logo?", a: "T-shirts, polos, hoodies, bombers, caps, mugs, tote bags, phone cases, and made-to-order vests and raincoats." },
+    { q: "What can we brand with our logo?", a: `T-shirts, polos, hoodies, bombers, caps, ${EN_MUG_ORDERABLE ? "mugs, " : ""}tote bags, phone cases, and made-to-order vests and raincoats.` },
     { q: "Do you issue an invoice and sign a contract?", a: "Invoices always; a contract, acceptance act, waybill and tax invoice on request." },
     { q: "Which branding method should we choose?", a: "DTF for colourful logos and smaller quantities, screen printing for large runs, embroidery for a premium look on large quantities." },
     { q: "How long does a corporate order take?", a: "It depends on the method and the quantity; we agree the exact date when you order." },
@@ -765,11 +765,11 @@ export const EN_RESTAURANT: EnPageCopy = {
   kaPath: "/restornis-da-kafes-forma",
   seo: {
     title: "Restaurant & Café Uniforms with Your Logo in Tbilisi | maika.ge",
-    description: "Staff uniforms with your logo for restaurants, cafés, bars and bakeries in Tbilisi: T-shirts, polos, aprons, caps — plus branded mugs and tote bags. Invoice for companies.",
+    description: `Staff uniforms with your logo for restaurants, cafés, bars and bakeries in Tbilisi: T-shirts, polos, aprons, caps — plus branded ${EN_MUG_ORDERABLE ? "mugs and tote bags" : "tote bags"}. Invoice for companies.`,
   },
   name: "Restaurant & café uniforms",
   h1: "Restaurant and café uniforms with your logo",
-  intro: "Matching uniforms with your logo give a restaurant, café, bar or bakery a tidy, memorable look. We make T-shirts, polos, aprons and caps with your logo for your staff, and branded mugs and tote bags for your guests. We have been sewing and printing in Tbilisi for 15 years.",
+  intro: `Matching uniforms with your logo give a restaurant, café, bar or bakery a tidy, memorable look. We make T-shirts, polos, aprons and caps with your logo for your staff, and branded ${EN_MUG_ORDERABLE ? "mugs and tote bags" : "tote bags"} for your guests. We have been sewing and printing in Tbilisi for 15 years.`,
   heroLinks: [CORPORATE, ...CONTACT_LINKS],
   images: [
     { src: "/products/apron/apron-white-front.webp", alt: "White apron ready for a café or restaurant logo", width: 721, height: 1005 },
@@ -783,7 +783,7 @@ export const EN_RESTAURANT: EnPageCopy = {
         { term: "Aprons", text: "white or black, with your logo — for the kitchen and the floor." },
         { term: "Caps", text: "logo on the front — for the kitchen and delivery team." },
         { term: "Hoodies", text: "for the cold season and staff working outside." },
-        { term: "Mugs", text: "with your café's logo — for the floor or as a gift for guests." },
+        ...ifMug({ term: "Mugs", text: "with your café's logo — for the floor or as a gift for guests." }),
         { term: "Tote bags", text: "for takeaway and your shop, instead of plastic bags." },
       ],
     },
@@ -817,7 +817,7 @@ export const EN_RESTAURANT: EnPageCopy = {
   ],
   faqHeading: "Restaurant & café uniforms — FAQ",
   faq: [
-    { q: "What do you make for cafés and restaurants?", a: "T-shirts, polos, aprons, caps and hoodies for staff, plus mugs and tote bags with your logo for guests." },
+    { q: "What do you make for cafés and restaurants?", a: `T-shirts, polos, aprons, caps and hoodies for staff, plus ${EN_MUG_ORDERABLE ? "mugs and tote bags" : "tote bags"} with your logo for guests.` },
     { q: "Do you print logos on aprons?", a: "Yes — on white or black aprons. Order one or a few online, or message us for larger quantities." },
     { q: "Can the logo be embroidered?", a: "Yes, for large quantities — especially on polos and caps. For small quantities we print a colourful logo with DTF." },
     { q: "How long does it take?", a: "It depends on the method and the quantity; we agree the exact date when you order." },
@@ -854,7 +854,7 @@ export const EN_EVENTS: EnPageCopy = {
         { term: "Caps", text: "for marathons, festivals and outdoor activities." },
         { term: "Tote bags", text: "a participant kit — a bag with the event logo." },
         { term: "Vests", text: "made to order for organisers and volunteers, so guests can spot them easily." },
-        { term: "Mugs", text: "a gift for speakers and partners." },
+        ...ifMug({ term: "Mugs", text: "a gift for speakers and partners." }),
       ],
       links: [
         { href: "/en/tote-bags", label: "Tote bags" },
@@ -891,7 +891,7 @@ export const EN_EVENTS: EnPageCopy = {
   faq: [
     { q: "How early should we order?", a: "As early as possible — the lead time depends on the method and the quantity. Tell us the date and we will tell you what can be ready." },
     { q: "Can every T-shirt have a different name?", a: "Yes — names are printed with DTF or FLEX." },
-    { q: "Do you put together participant kits?", a: "Yes — a T-shirt, tote bag, cap or mug in one design." },
+    { q: "Do you put together participant kits?", a: EN_MUG_ORDERABLE ? "Yes — a T-shirt, tote bag, cap or mug in one design." : "Yes — a T-shirt, tote bag and cap in one design." },
     { q: "Do you issue an invoice?", a: "Yes, always. On request — a contract and a waybill too." },
     { q: "Do you deliver outside Tbilisi?", a: "Yes, by courier across Georgia." },
   ],

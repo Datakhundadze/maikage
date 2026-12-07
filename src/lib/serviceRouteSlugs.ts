@@ -144,7 +144,7 @@ export const MORE_SERVICE_LINKS: readonly ServiceNavLink[] = [
   {
     href: "/korporatiuli-sachukrebi",
     label: "კორპორატიული საჩუქრები",
-    description: "მაისურები, ჰუდები, კეპები, ჭიქები, ჩანთები და ქეისები კომპანიის ლოგოთი.",
+    description: "მაისურები, ჰუდები, კეპები, ჩანთები და ქეისები კომპანიის ლოგოთი.",
   },
   {
     href: "/maisurebi-kartuli-tsartserebit",
@@ -169,7 +169,7 @@ export const MORE_SERVICE_LINKS: readonly ServiceNavLink[] = [
   {
     href: "/restornis-da-kafes-forma",
     label: "რესტორნისა და კაფეს ფორმა",
-    description: "მაისურები, პოლოები, წინსაფრები და კეპები ლოგოთი თანამშრომლებისთვის, ჭიქები და ჩანთები სტუმრებისთვის.",
+    description: "მაისურები, პოლოები, წინსაფრები და კეპები ლოგოთი თანამშრომლებისთვის, ნაჭრის ჩანთები სტუმრებისთვის.",
   },
   {
     href: "/ghonisdziebis-maisurebi",
@@ -179,7 +179,7 @@ export const MORE_SERVICE_LINKS: readonly ServiceNavLink[] = [
   {
     href: "/maisurze-potos-dabechdva",
     label: "მაისურზე ფოტოს დაბეჭდვა",
-    description: `შენი ფოტო მაისურზე, ჰუდზე, ჭიქაზე ან ქეისზე — ერთი ცალიდან, მზადდება ${LEAD_TIME_KA}ში.`,
+    description: `შენი ფოტო მაისურზე, ჰუდზე ან ქეისზე — ერთი ცალიდან, მზადდება ${LEAD_TIME_KA}ში.`,
   },
   {
     href: "/ai-dizaini",
