@@ -26,6 +26,8 @@ export const CHAT_LINK = "https://maika.ge/chat";
  * (Name kept for the existing call sites.)
  */
 export const DESIGN_LINK_LINE = "ამ ესკიზს ოპერატორი მოამზადებს და აქვე გამოგიგზავნით.";
+/** 7.12 (owner): some sketches went out, one did not — only that one waits for the operator. */
+export const DESIGN_PARTIAL_LINE = "ერთი ესკიზი ვერ მოვამზადე — მას ოპერატორი სამუშაო საათებში მოამზადებს და აქვე გამოგიგზავნით.";
 
 /** The reply's last line when a sketch image follows (sketchFlow.ts). */
 export const SKETCH_NOTICE = "ესკიზს ვამზადებ, ცოტა ხანში აქვე გამოგიგზავნით 🎨";

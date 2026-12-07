@@ -70,7 +70,7 @@ import {
 } from "../../supabase/functions/meta-webhook/sketchRaster";
 import { FONT_SHA256, FONT_URLS, _resetSketchFont, loadSketchFont, sha256Hex } from "../../supabase/functions/meta-webhook/sketchFont";
 import {
-  DESIGN_LINK_LINE,
+  DESIGN_LINK_LINE, DESIGN_PARTIAL_LINE,
   HANDOFF_REASON_SKETCH_CAP,
   SKETCH_ECHO_MS,
   sketchCapMessage,
@@ -1271,7 +1271,7 @@ describe("runAutoReply with customer photos", () => {
     const a = autoDeps(blocks({ photo: 1 }, { photo: 2 }, { photo: 9 }), s.deps, { loadThread: async () => photoThread(2) });
     await runAutoReply(trigger, a.deps);
     expect(s.calls.filter((c) => c.startsWith("image:"))).toHaveLength(1);
-    expect(a.sent).toEqual([`აი ესკიზები.\n${SKETCH_NOTICE}`, DESIGN_LINK_LINE]);
+    expect(a.sent).toEqual([`აი ესკიზები.\n${SKETCH_NOTICE}`, DESIGN_PARTIAL_LINE]);
   });
 
   it("pixel budget: once PIXEL_BUDGET_MS is spent, the rest get the link line once", async () => {
@@ -1288,7 +1288,8 @@ describe("runAutoReply with customer photos", () => {
     });
     await runAutoReply(trigger, a.deps);
     expect(s.calls.filter((c) => c.startsWith("image:"))).toHaveLength(2);
-    expect(a.sent.filter((t) => t === DESIGN_LINK_LINE)).toHaveLength(1);
+    expect(a.sent.filter((t) => t === DESIGN_PARTIAL_LINE)).toHaveLength(1);
+    expect(a.sent.filter((t) => t === DESIGN_LINK_LINE)).toHaveLength(0);
     expect(logs.some((l) => l.includes("cpu_budget"))).toBe(true);
   });
 
