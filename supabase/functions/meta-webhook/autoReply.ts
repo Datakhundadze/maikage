@@ -46,6 +46,7 @@ import { isScheduleActive } from "./botSchedule.ts";
 import {
   ASKS_FOR_MODELS_RE,
   DESIGN_LINK_LINE,
+  DESIGN_PARTIAL_LINE,
   SKETCH_CAVEAT,
   SKETCH_CAVEAT_EN,
   SKETCH_NOTICE_EN,
@@ -607,6 +608,7 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
       const cpu = { ms: 0 };
       // DM orders: every sketch that went out → the draft (after the loop).
       const sentSketches: SentSketch[] = [];
+      let sketchFailed = false;
       for (const { plan, cached } of sketches) {
         // The budget was measured before the text went out; re-measure.
         const budgetMs = sketchBudgetMs(runStartedAt, deps.now().getTime());
@@ -614,7 +616,7 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
         const outOfCpu = cpu.ms >= PIXEL_BUDGET_MS;
         if (budgetMs < need || outOfCpu) {
           deps.log("info", `sketch skipped ${row.channel}: ${outOfCpu ? `cpu_budget (${cpu.ms} ms spent)` : `no_time (${budgetMs} ms left)`}`);
-          await sendLinkOnce();
+          sketchFailed = true;
           break;
         }
         const outcome = await runSketch(
@@ -622,13 +624,25 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
           { now: deps.now, recordSend: deps.recordSend, markSent: deps.markSent, send: deps.send, log: deps.log },
           rawDownload ? { ...deps.sketch, downloadUpload: memoDownload } : deps.sketch,
           {
-            linkOnFailure: !linkSent && !capHit,
+            // 7.12: the follow line goes out after the loop, worded by whether any sketch went out.
+            linkOnFailure: false,
             onSent: (url: string, messageId: string | null): void => { sentSketches.push({ plan, url, messageId }); },
           },
         );
-        if (outcome !== "sent" && !capHit) linkSent = true;
+        if (outcome !== "sent") sketchFailed = true;
       }
-      if (owedLink || capHit) await sendLinkOnce();
+      if (capHit) await sendLinkOnce();
+      else if ((sketchFailed || owedLink) && !linkSent) {
+        // Owner 7.12: „ესკიზი გამოგიგზავნა და მერე „ოპერატორი მოამზადებს“ — აბნევს“.
+        // Some sketch went out → say only the missing one waits for the operator.
+        linkSent = true;
+        const line = sentSketches.length > 0 ? DESIGN_PARTIAL_LINE : DESIGN_LINK_LINE;
+        const id = await deps.recordSend(key, "reply", line);
+        if (id) {
+          const res = await deps.send(row.channel, row.customer_id, line);
+          if (res.ok && res.messageId) await deps.markSent(id, res.messageId);
+        }
+      }
       if (ordersOn && deps.order && sentSketches.length > 0) {
         const sk: SketchDeps = deps.sketch;
         for (const s of sentSketches) {
