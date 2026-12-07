@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { RotateCw, Upload, LayoutGrid, Send, Trash2, RefreshCw, Undo2 } from "lucide-react";
+import { RotateCw, Upload, LayoutGrid, Send, Trash2, RefreshCw, Undo2, ClipboardList } from "lucide-react";
 import {
   DEFAULT_GAP_MM,
   MIN_GOOD_DPI,
@@ -29,6 +29,8 @@ import DtfAddImageDialog from "@/components/admin/DtfAddImageDialog";
 import DtfSheetEditor from "@/components/admin/DtfSheetEditor";
 import DtfPdfDialog from "@/components/admin/DtfPdfDialog";
 import DtfJobsSection from "@/components/admin/DtfJobsSection";
+import DtfPressList from "@/components/admin/DtfPressList";
+import { sheetDay } from "@/lib/dtf/pressList";
 
 // Admin „DTF" tab — the shop's "mini Corel" (2026-12-02).
 // Queue of print files (site orders via the print package's „DTF რიგში" button,
@@ -65,11 +67,14 @@ export default function AdminDtf() {
   const [dragOver, setDragOver] = useState(false);
   const [pdfQueue, setPdfQueue] = useState<File[]>([]);
   const [jobsKey, setJobsKey] = useState(0);
+  // „პრესის სია" (2026-12-07): sheets shown to the press operator
+  const [press, setPress] = useState<{ sheets: DtfSheet[]; title: string } | null>(null);
+  const [pressDay, setPressDay] = useState<string>("");
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [q, s] = await Promise.all([listQueue(), listSheets()]);
+      const [q, s] = await Promise.all([listQueue(), listSheets(80)]);
       setItems(q);
       setSheets(s);
       // thumbnails first; items without one (older rows) fall back to the full file
@@ -335,7 +340,26 @@ export default function AdminDtf() {
 
       {/* sent sheets */}
       <div className="rounded-lg border border-border">
-        <div className="px-3 py-2 border-b border-border bg-muted/30 text-sm font-medium">გაგზავნილი ფურცლები</div>
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border bg-muted/30">
+          <span className="text-sm font-medium mr-auto">გაგზავნილი ფურცლები</span>
+          {(() => {
+            const sent = sheets.filter((s) => s.status !== "draft");
+            const days = [...new Set(sent.map(sheetDay))];
+            if (!days.length) return null;
+            const day = days.includes(pressDay) ? pressDay : days[0];
+            const ofDay = sent.filter((s) => sheetDay(s) === day);
+            return (
+              <>
+                <select className="h-7 rounded-md border border-input bg-background px-2 text-xs" value={day} onChange={(e) => setPressDay(e.target.value)}>
+                  {days.map((d) => <option key={d} value={d}>{d.split("-").reverse().join(".")}</option>)}
+                </select>
+                <Button size="sm" className="h-7 gap-1 text-xs" onClick={() => setPress({ sheets: ofDay, title: `პრესის სია · ${day.split("-").reverse().join(".")} · ${ofDay.length} ფურცელი` })}>
+                  <ClipboardList className="h-3.5 w-3.5" /> დღის პრესის სია
+                </Button>
+              </>
+            );
+          })()}
+        </div>
         {sheets.length === 0 ? (
           <p className="p-3 text-sm text-muted-foreground">ჯერ არცერთი.</p>
         ) : (
@@ -349,6 +373,9 @@ export default function AdminDtf() {
                 </Badge>
                 {s.output_name && <span className="text-xs text-muted-foreground">{s.output_name}</span>}
                 {s.error && <span className="text-xs text-destructive">{s.error}</span>}
+                <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setPress({ sheets: [s], title: `პრესის სია · ${s.name || s.id.slice(0, 8)}` })}>
+                  <ClipboardList className="h-3.5 w-3.5" /> პრესის სია
+                </Button>
                 {(s.status === "ready" || s.status === "error") && (
                   <Button size="sm" variant="ghost" className="h-7 gap-1 ml-auto text-xs" onClick={() => backToQueue(s.id)}>
                     <Undo2 className="h-3.5 w-3.5" /> რიგში დაბრუნება
@@ -359,6 +386,10 @@ export default function AdminDtf() {
           </div>
         )}
       </div>
+
+      {press && (
+        <DtfPressList open sheets={press.sheets} title={press.title} onOpenChange={(o) => { if (!o) setPress(null); }} />
+      )}
 
       {pdfQueue.length > 0 && (
         <DtfPdfDialog
