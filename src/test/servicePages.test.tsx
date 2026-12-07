@@ -19,6 +19,7 @@ import {
   BASKETBALL_KITS_GALLERY,
   FOOTBALL_KITS_GALLERY,
   ORDERABLE_PRODUCTS,
+  MUG_ORDERABLE,
   NY_GIFT_PRODUCTS,
   PRICES_ANCHOR,
   PRICE_TABLE,
@@ -1214,10 +1215,30 @@ describe("New Year photo gift page", () => {
     expect(enText).not.toMatch(/sublimat/i);
   });
 
-  it("packaging: the owner's bag only; showroom at Dinamo Arena gate 10", () => {
+  it("packaging: the whole order in the owner's New Year bag (snowflakes), no gift box; showroom at Dinamo Arena gate 10", () => {
     const pack = p.faq.find((f) => f.q === "საჩუქარს როგორ შეფუთავთ?")!.a;
-    expect(pack).toBe("მზა მაისურს გადმოგცემთ მქრქალ შავ ქაღალდის პარკში, თეთრი სახელურებითა და თეთრი maika.ge-ს ლოგოთი.");
+    expect(pack).toBe(
+      "მზა შეკვეთას — მაისურს, ჰუდს, ქეისს თუ ჩანთას — გადმოგცემთ მქრქალ შავ ქაღალდის საახალწლო პარკში, ფიფქებით, თეთრი სახელურებითა და თეთრი maika.ge-ს ლოგოთი.",
+    );
+    expect(p.sections.find((s) => s.h2 === "ვადა, შეფუთვა და მიწოდება")!.body).toContain(pack);
+    expect(text).not.toContain("მზა მაისურს");
+    const enPack = en.faq.find((f) => f.q === "How is the gift packed?")!.a;
+    expect(enPack).toMatch(/^Every finished order .* New Year bag with snowflakes, white handles and the white maika\.ge logo\.$/);
+    expect(en.sections.find((s) => s.h2 === "Lead time, packaging and delivery")!.body).toContain(enPack);
+    for (const t of [text, enText]) expect(t).not.toMatch(/ყუთ|gift box|box/i);
     expect(text).toContain("დინამო არენა, მე-10 კარი");
+  });
+
+  it("AI design is free: no AI / studio surcharge anywhere on the pages", () => {
+    expect(text).toContain("AI დიზაინს უფასოდ შეგიქმნის");
+    expect(enText).toContain("let the AI create a design for free");
+    const aiPages = [p, SERVICE_PAGES["ai-dizaini"], SERVICE_PAGES["maisurze-potos-dabechdva"]].map((x) => pageTexts(x).join("\n"));
+    const enPages = [en, EN_PAGES["/en/ai-t-shirt-design"], EN_PAGES["/en/photo-t-shirt-printing"]].map((x) => JSON.stringify(x));
+    for (const t of [...aiPages, ...enPages]) {
+      expect(t).not.toMatch(/\+\s*\d{1,3}\s*(?:₾|GEL|ლარ)/); // a surcharge („+5 ₾“); the +995 phone is fine
+      expect(t).not.toMatch(/(?:^|[^\d])\+\s*5(?!\d)/);
+      expect(t).not.toMatch(/სტუდი|studio|surcharge|extra charge|დამატებით ღირს/i);
+    }
   });
 
   it("links out: constructor, home, AI design, photo printing, prices anchor, corporate gifts + blog", () => {
@@ -1251,5 +1272,57 @@ describe("New Year photo gift page", () => {
       expect(img.alt).toMatch(/[ა-ჰ]/);
     }
     expect(p.images?.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// ── Mug pause (catalog.ts TEMP_UNAVAILABLE_PRODUCTS) on the general pages ───
+// The shop has no mugs: while "Mug" is paused the photo-printing pages, the
+// "what we print on" lists, the Georgian-text and AI pages and the EN price
+// list drop every "print it on a mug" line. Derived from the flag, so they
+// return when it is removed. /chiqaze-bechdva and /en/mug-printing stay.
+
+describe("mug pause hides the mug offers", () => {
+  const paused = TEMP_UNAVAILABLE_PRODUCTS.has("Mug");
+  const kaPages = ["maisurze-potos-dabechdva", "ai-dizaini", "maisurebi-kartuli-tsartserebit"] as const;
+  const enPaths = ["/en/photo-t-shirt-printing", "/en/ai-t-shirt-design", "/en/georgian-alphabet-t-shirts", "/en/t-shirt-printing", "/en"];
+
+  it("follows the catalog flag", () => {
+    expect(MUG_ORDERABLE).toBe(ORDERABLE_PRODUCTS.includes("Mug"));
+    expect(MUG_ORDERABLE).toBe(!paused);
+  });
+
+  it.runIf(paused)("photo, AI and Georgian-text pages: no mug line, link or photo", () => {
+    for (const slug of kaPages) {
+      const page = SERVICE_PAGES[slug];
+      const t = pageTexts(page).join("\n");
+      expect(t, slug).not.toMatch(/ჭიქ/);
+      expect(allLinks(page).map((l) => l.href), slug).not.toContain("/chiqaze-bechdva");
+      expect((page.images ?? []).some((i) => i.src.includes("/mug/")), slug).toBe(false);
+    }
+  });
+
+  it.runIf(paused)("/maisurebze-bechdva: the price table and the „რაზე ვბეჭდავთ“ list leave the mug out", () => {
+    const what = PRINTING_PAGE.sections.find((s) => s.h2 === "რაზე ვბეჭდავთ")!;
+    expect(what.body).not.toMatch(/ჭიქ/);
+    expect(what.body).toContain("წინსაფრებზე და ტელეფონის ქეისებზე");
+    expect((what.links ?? []).map((l) => l.href)).not.toContain("/mug");
+    expect(PRICE_TABLE.rows.some((r) => /ჭიქ/.test(r[0]))).toBe(false);
+  });
+
+  it.runIf(paused)("English: no mug price, line, link or photo on the general pages", () => {
+    for (const path of enPaths) {
+      const page = EN_PAGES[path];
+      const { sections, ...rest } = page;
+      const visible = JSON.stringify({ ...rest, sections: sections.map((s) => ({ ...s, links: (s.links ?? []).filter((l) => path !== "/en" || s.h2 !== "Services") })) });
+      expect(visible, path).not.toMatch(/\bmugs?\b/i);
+    }
+    const prices = EN_PAGES["/en/t-shirt-printing"].sections.find((s) => s.id === "prices")!;
+    expect(prices.bullets!.map((b) => b.term)).not.toContain("Mug");
+    expect(prices.bullets!.length).toBeGreaterThan(0);
+  });
+
+  it("the dedicated mug pages stay (owner: route, SEO and service page are kept)", () => {
+    expect(SERVICE_PAGES["chiqaze-bechdva"]).toBeDefined();
+    expect(EN_PAGES["/en/mug-printing"]).toBeDefined();
   });
 });

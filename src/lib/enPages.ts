@@ -60,6 +60,18 @@ export const EN_SWITCH_LABEL = "English";
 
 // ── Shared facts ────────────────────────────────────────────────────────────
 
+/** What the constructor's picker offers right now (serviceCopy ORDERABLE_PRODUCTS). */
+const EN_ORDERABLE: readonly ProductType[] = PRODUCTS.map((p) => p.type).filter(
+  (t) => !HIDDEN_PRODUCTS.has(t) && !TEMP_UNAVAILABLE_PRODUCTS.has(t),
+);
+/**
+ * Mugs on sale? While "Mug" is in TEMP_UNAVAILABLE_PRODUCTS (no mugs in the
+ * shop) the general pages drop their "print it on a mug" lines; they return on
+ * their own when the flag is removed. /en/mug-printing itself stays.
+ */
+export const EN_MUG_ORDERABLE: boolean = EN_ORDERABLE.includes("Mug");
+const ifMug = <T>(item: T): T[] => (EN_MUG_ORDERABLE ? [item] : []);
+
 const SHOWROOM_EN = "Dinamo Arena, Gate 10 (2 Akaki Tsereteli Ave, Tbilisi 0112)";
 const HOURS_EN = "Monday–Friday 11:00–19:00, Saturday 11:00–18:00, closed on Sunday";
 
@@ -77,6 +89,7 @@ function priceOf(product: ProductType): number | null {
 function priceBullets(rows: readonly [string, ProductType, boolean][]): ServiceBullet[] {
   const out: ServiceBullet[] = [];
   for (const [term, product, from] of rows) {
+    if (!EN_ORDERABLE.includes(product)) continue; // paused / hidden in the constructor
     const p = priceOf(product);
     if (p === null) continue;
     out.push({ term, text: from ? `from ${lari(p)}` : lari(p) });
@@ -125,11 +138,11 @@ export const EN_HUB: EnPageCopy = {
   kaPath: "/",
   seo: {
     title: "Custom T-shirt & Hoodie Printing in Tbilisi | maika.ge",
-    description: `Custom T-shirts, hoodies, mugs and phone cases printed with your photo, logo or an AI-made design — from a single item, ready in ${LEAD_TIME_EN}. Showroom at Dinamo Arena, Gate 10, Tbilisi.`,
+    description: `Custom ${EN_MUG_ORDERABLE ? "T-shirts, hoodies, mugs" : "T-shirts, hoodies"} and phone cases printed with your photo, logo or an AI-made design — from a single item, ready in ${LEAD_TIME_EN}. Showroom at Dinamo Arena, Gate 10, Tbilisi.`,
   },
   name: "maika.ge in English",
   h1: "Custom T-shirt and hoodie printing in Tbilisi",
-  intro: `maika.ge prints T-shirts, hoodies, caps, tote bags, mugs and phone cases with your own photo, logo, text or a design made with AI — from a single item. We have been sewing and printing in Tbilisi for 15 years. Orders are ready in ${LEAD_TIME_EN}, and we deliver across Georgia. Our showroom is at Dinamo Arena, Gate 10.`,
+  intro: `maika.ge prints T-shirts, hoodies, ${EN_MUG_ORDERABLE ? "caps, tote bags, mugs" : "caps, tote bags"} and phone cases with your own photo, logo, text or a design made with AI — from a single item. We have been sewing and printing in Tbilisi for 15 years. Orders are ready in ${LEAD_TIME_EN}, and we deliver across Georgia. Our showroom is at Dinamo Arena, Gate 10.`,
   heroLinks: [DESIGNER, CORPORATE],
   images: [
     { src: "/showroom/tee-white-front.webp", alt: "White T-shirt ready for printing your photo, logo or text", width: 646, height: 948 },
@@ -139,7 +152,7 @@ export const EN_HUB: EnPageCopy = {
     {
       h2: "What we print",
       bullets: [
-        { term: "Your photo", text: "on a T-shirt, hoodie, mug or phone case — a personal gift from one piece." },
+        { term: "Your photo", text: `on a ${EN_MUG_ORDERABLE ? "T-shirt, hoodie, mug" : "T-shirt, hoodie"} or phone case — a personal gift from one piece.` },
         { term: "Your logo", text: "branded T-shirts, polos, hoodies, caps and tote bags for companies, events and teams." },
         { term: "Your text", text: "a name, a quote, an inside joke — in Georgian, English or any language." },
         { term: "A design made with AI", text: "describe your idea and the AI designer creates it for free, then you see it on the product." },
@@ -235,13 +248,13 @@ export const EN_TSHIRT: EnPageCopy = {
     },
     {
       h2: "What we print on",
-      body: "T-shirts (including polos, oversized and kids' models), hoodies, zip hoodies and bombers, caps, tote bags, aprons, mugs and phone cases.",
+      body: `T-shirts (including polos, oversized and kids' models), hoodies, zip hoodies and bombers, caps, tote bags, ${EN_MUG_ORDERABLE ? "aprons, mugs" : "aprons"} and phone cases.`,
       links: [
         { href: "/t-shirt", label: "T-shirts" },
         { href: "/hoodie", label: "Hoodies" },
         { href: "/cap", label: "Caps" },
         { href: "/tote-bag", label: "Tote bags" },
-        { href: "/mug", label: "Mugs" },
+        ...ifMug({ href: "/mug", label: "Mugs" }),
         { href: "/phone-case", label: "Phone cases" },
       ],
     },
@@ -597,7 +610,7 @@ export const EN_GEORGIAN: EnPageCopy = {
   sections: [
     { h2: "Ready-made designs", body: "The catalogue is sorted by category: Georgian, patriotic, the Georgian table, funny, couples, sport, travel and more. Choose a design, then the item, colour and size.", links: [{ href: "/designs", label: "Open the catalogue" }] },
     { h2: "Your own Georgian text", body: "A name, a quote, a line of poetry, a team motto? Type it in the designer, or describe the idea and the AI creates the design for free. You see the result on screen." },
-    { h2: "What it prints on", body: "T-shirts (including oversized and kids' models), hoodies, tote bags and mugs. Standard print size A4, maximum A3. One order can hold several different designs." },
+    { h2: "What it prints on", body: `T-shirts (including oversized and kids' models), hoodies${EN_MUG_ORDERABLE ? ", tote bags and mugs" : " and tote bags"}. Standard print size A4, maximum A3. One order can hold several different designs.` },
     { h2: "A souvenir from Georgia", body: "A T-shirt with Georgian letters is a great gift for friends abroad, guests and family — a piece of Georgia you wear every day. Matching designs work well for couples and friends." },
     { h2: "Colour tips", body: "Dark lettering stands out on white, grey or yellow T-shirts; light lettering on black, navy or red. Use the size chart on each model's page, or ask us." },
     { h2: "For events and groups", body: "Matching T-shirts with Georgian inscriptions look great at events, festivals and team outings. Discounts on large quantities; companies get an invoice." },
@@ -894,7 +907,7 @@ export const EN_PHOTO: EnPageCopy = {
   kaPath: "/maisurze-potos-dabechdva",
   seo: {
     title: "Photo T-shirt Printing in Tbilisi — From 1 Item | maika.ge",
-    description: `Print your own photo on a T-shirt, hoodie, mug or phone case in Tbilisi: upload it, see it on screen and order even a single piece. Ready in ${LEAD_TIME_EN}.`,
+    description: `Print your own photo on a ${EN_MUG_ORDERABLE ? "T-shirt, hoodie, mug" : "T-shirt, hoodie"} or phone case in Tbilisi: upload it, see it on screen and order even a single piece. Ready in ${LEAD_TIME_EN}.`,
   },
   name: "Photo T-shirt printing",
   h1: "Photo T-shirt printing in Tbilisi",
@@ -902,7 +915,9 @@ export const EN_PHOTO: EnPageCopy = {
   heroLinks: [DESIGNER, CONTACT_LINKS[0]],
   images: [
     { src: "/showroom/tee-white-front.webp", alt: "White T-shirt ready for printing your photo — maika.ge", width: 646, height: 948 },
-    { src: "/products/mug/mug-white-front.webp", alt: "White mug ready for your photo — a photo gift", width: 868, height: 796 },
+    EN_MUG_ORDERABLE
+      ? { src: "/products/mug/mug-white-front.webp", alt: "White mug ready for your photo — a photo gift", width: 868, height: 796 }
+      : { src: "/showroom/hoodie-white-front.webp", alt: "White hoodie ready for your photo — a photo gift", width: 808, height: 950 },
   ],
   sections: [
     {
@@ -915,12 +930,12 @@ export const EN_PHOTO: EnPageCopy = {
       bullets: [
         { term: "T-shirt", text: "classic, oversized or kids' — colours look cleanest on a white T-shirt." },
         { term: "Hoodie", text: "the photo on the front or the back." },
-        { term: "Mug", text: "the most popular photo gift." },
+        ...ifMug({ term: "Mug", text: "the most popular photo gift." }),
         { term: "Phone case", text: "mainly iPhone, Xiaomi and Samsung models." },
         { term: "Tote bag", text: "an everyday bag with your photo." },
       ],
       links: [
-        { href: "/en/mug-printing", label: "Mug printing" },
+        ...ifMug({ href: "/en/mug-printing", label: "Mug printing" }),
         { href: "/en/phone-cases", label: "Phone cases" },
         { href: "/en/tote-bags", label: "Tote bags" },
       ],
@@ -939,7 +954,7 @@ export const EN_PHOTO: EnPageCopy = {
       bullets: [
         { term: "High resolution", text: "upload straight from your phone camera. Screenshots and images saved from social media often print blurry." },
         { term: "Good light", text: "a bright, sharp photo always prints better than a dark one." },
-        { term: "Main detail in the centre", text: "especially on mugs and phone cases, where the edges show less." },
+        { term: "Main detail in the centre", text: `especially on ${EN_MUG_ORDERABLE ? "mugs and " : ""}phone cases, where the edges show less.` },
       ],
       note: "Only have a low-quality photo? Message us and we will tell you how it will print.",
     },
@@ -947,8 +962,8 @@ export const EN_PHOTO: EnPageCopy = {
     {
       h2: "Photo gift ideas",
       bullets: [
-        { term: "Birthday", text: "a T-shirt or mug with a shared photo and a caption." },
-        { term: "New Year", text: "family photos on T-shirts, or a set of mugs — each with a different photo." },
+        { term: "Birthday", text: `a T-shirt or ${EN_MUG_ORDERABLE ? "mug" : "hoodie"} with a shared photo and a caption.` },
+        { term: "New Year", text: EN_MUG_ORDERABLE ? "family photos on T-shirts, or a set of mugs — each with a different photo." : "family photos on T-shirts — each with a different photo." },
         { term: "Couples", text: "two T-shirts with each other's photo, or two halves of one photo." },
         { term: "Friends", text: "matching T-shirts for a trip, a party or graduation." },
       ],
@@ -981,7 +996,7 @@ export const EN_AI_DESIGN: EnPageCopy = {
   },
   name: "AI T-shirt design",
   h1: "AI T-shirt design in Tbilisi",
-  intro: `On maika.ge an AI designer creates your design for free, right on the site. Describe what you want or upload a photo, and the AI makes the picture. Then put it on a T-shirt, hoodie, mug or phone case in one click, see on screen how it looks, and order even a single piece. Orders are ready in ${LEAD_TIME_EN}. We have been sewing and printing in Tbilisi for 15 years.`,
+  intro: `On maika.ge an AI designer creates your design for free, right on the site. Describe what you want or upload a photo, and the AI makes the picture. Then put it on a ${EN_MUG_ORDERABLE ? "T-shirt, hoodie, mug" : "T-shirt, hoodie"} or phone case in one click, see on screen how it looks, and order even a single piece. Orders are ready in ${LEAD_TIME_EN}. We have been sewing and printing in Tbilisi for 15 years.`,
   heroLinks: [DESIGNER, CONTACT_LINKS[0]],
   images: [
     { src: "/showroom/tee-white-front.webp", alt: "White T-shirt ready for your AI design — maika.ge", width: 646, height: 948 },
@@ -1095,9 +1110,6 @@ export const EN_NAME_NUMBER: EnPageCopy = {
 // FAQ_DELIVERY_PRICES, the product list from the constructor's own filter
 // (a paused product — Mug — drops out and returns on its own).
 
-const EN_ORDERABLE: readonly ProductType[] = PRODUCTS.map((p) => p.type).filter(
-  (t) => !HIDDEN_PRODUCTS.has(t) && !TEMP_UNAVAILABLE_PRODUCTS.has(t),
-);
 const enHasBrand = (product: ProductType, re: RegExp): boolean => (SUB_PRODUCTS[product] ?? []).some((b) => re.test(b));
 
 /** "a, b and c" */
@@ -1154,7 +1166,7 @@ const enNyGiftItems = EN_NY_GIFT_ITEMS.filter(([t]) => EN_ORDERABLE.includes(t))
 const EN_NY_TWO_SIDED = joinEn(enNyGiftItems.filter(([t]) => !FRONT_ONLY_PRODUCTS.has(t)).map(([, n]) => n));
 const EN_NY_ONE_SIDED = joinEn(enNyGiftItems.filter(([t]) => FRONT_ONLY_PRODUCTS.has(t)).map(([, n]) => n));
 const EN_NY_PACKAGING =
-  "Finished T-shirts are handed over in a matte black paper bag with white handles and the white maika.ge logo.";
+  "Every finished order — T-shirt, hoodie, phone case or bag — comes in our matte black paper New Year bag with snowflakes, white handles and the white maika.ge logo.";
 
 export const EN_NY_GIFT: EnPageCopy = {
   slug: "new-year-photo-gift",
