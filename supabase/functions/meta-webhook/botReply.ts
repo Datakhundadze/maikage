@@ -64,11 +64,21 @@ const ANY_IMAGE_TAG_RE = /\[ფოტო(?:\s*\d{1,2})?\]/g;
  */
 export const DRAFT_TAG_RE = /\[(?:ესკიზ(?:ი|ები)|შეკვეთა\s+#)[^\]\n]*\]/g;
 
+/**
+ * SHARED POST / REEL / VIDEO (add-only, daily review 2026-12-07): a customer
+ * shared a reel and asked „ამ მაიკას თუ დამიმზადებთ?"; the history had no trace
+ * of it, so the bot answered as if it knew the design. The history now says it
+ * cannot be seen. Photos, audio, files, stickers and story mentions: unchanged.
+ */
+const UNSEEN_SHARE_TYPES = new Set(["ig_reel", "reel", "ig_post", "post", "share", "video"]);
+export const UNSEEN_SHARE_TAG = "[გაზიარებული პოსტი/ვიდეო — შიგთავსს ვერ ვხედავ]";
+const UNSEEN_SHARE_RE = /\[გაზიარებული[^\]\n]*\]/g;
+
 /** Remove the sketch system lines and the history's image tags from a text. */
 export function stripSketchSystemText(text: string): string {
   let t = text;
   for (const line of SKETCH_SYSTEM_LINES) t = t.split(line).join("");
-  t = t.replace(ANY_IMAGE_TAG_RE, "").replace(DRAFT_TAG_RE, "");
+  t = t.replace(ANY_IMAGE_TAG_RE, "").replace(DRAFT_TAG_RE, "").replace(UNSEEN_SHARE_RE, "");
   // Meta can drop or swap the emoji; also catch the lines without it.
   t = t.replace(/ესკიზს ვამზადებ,? ცოტა ხანში აქვე გამოგიგზავნით\s*\S{0,2}/g, "")
     .replace(/ესკიზი\s*\S{0,2}\s*შესაცვლელად ან შესაკვეთად მოგვწერეთ\.?/g, "");
@@ -375,6 +385,29 @@ export function operatorClosedSentThisOffPeriod(sends: BotSendRecord[], now: Dat
   return sends.some((s) => Date.parse(s.created_at) >= start && (s.text ?? "").startsWith(OPERATOR_CLOSED_PREFIX));
 }
 
+/**
+ * GOODBYE (add-only, daily review 2026-12-07): „ჯერ იყოს, თუ გადავწყვეტ
+ * დაგიკავშირდებით. მადლობა" got „ოპერატორი ხვალ 11:00-დან მოგწერთ". A message
+ * that only closes the conversation needs no closing note. Deliberately narrow:
+ * a question mark, a digit or any other word → not a goodbye, the note goes out.
+ */
+const GOODBYE_WORDS = new Set([
+  "მადლობა", "მადლობთ", "გმადლობთ", "დიდი", "კარგი", "კარგით", "კეთილი", "ოკ", "ოკეი", "გასაგებია", "ხვალამდე", "ნახვამდის",
+  "კარგად", "ბრძანდებოდეთ", "ძილი", "ნებისა", "ღამე", "მშვიდობისა", "thanks", "thank", "you", "ok", "okay", "bye", "goodbye",
+]);
+/** „კარგი" alone may be a yes to the operator's question: one of these is required. */
+const GOODBYE_CORE_RE = /(?:^|\s)(?:გ?მადლობა?თ?|ხვალამდე|ნახვამდის|ბრძანდებოდეთ|ნებისა|მშვიდობისა|thanks|thank you|bye|goodbye)(?=\s|$)/;
+const WILL_CONTACT_RE = /(?:თუ|როცა|როდესაც)\s+გადავწყვეტ\S*(?:\s+\S+){0,2}\s+(?:დაგიკავშირდებ|მოგწერ|შეგეხმიანებ)/;
+export function isGoodbye(text: string | null | undefined): boolean {
+  const t = (text ?? "").toLowerCase().replace(/<3/g, " ");
+  if (/[?\d]/.test(t)) return false;
+  const clean = t.replace(/[^\p{L}\s]/gu, " ").trim().replace(/\s+/g, " ");
+  if (clean === "") return false;
+  const words = clean.split(" ");
+  if (words.length <= 5 && words.every((w) => GOODBYE_WORDS.has(w)) && GOODBYE_CORE_RE.test(clean)) return true;
+  return words.length <= 10 && WILL_CONTACT_RE.test(clean);
+}
+
 // ── the decision ───────────────────────────────────────────────────────────
 
 export interface ThreadRow {
@@ -460,6 +493,7 @@ export function decideAutoReply(i: DecideInput): Decision {
   if (pending.length === 0) return { action: "skip", reason: "nothing_pending" };
   // OPERATOR CONVERSATION (owner 2026-11-20): not continued after hours — one note, then silence.
   if (i.operatorClosing && operatorThreadBeforeOffPeriod(i.operatorClosing.outRows, i.operatorClosing.botSends, i.now, i.settings.schedule)) {
+    if (pending.every((r) => !hasImage(r) && isGoodbye(r.text))) return { action: "skip", reason: "goodbye" };
     return operatorClosedSentThisOffPeriod(i.operatorClosing.botSends, i.now, i.settings.schedule)
       ? { action: "skip", reason: "operator_thread" }
       : { action: "closed" };
@@ -527,6 +561,8 @@ export function buildHistoryWithPhotos(thread: ThreadRow[], max = 8): HistoryWit
       tags.push(photoTag(paths.length));
       if (pendingIds.has(r.meta_message_id)) pending.push(paths.length);
     }
+    // A shared post / reel / video without a picture we hold (see UNSEEN_SHARE_TAG).
+    if (tags.length === 0 && Array.isArray(r.attachments) && r.attachments.some((a) => a && UNSEEN_SHARE_TYPES.has(a.type))) tags.push(UNSEEN_SHARE_TAG);
     // The text is capped first, so a long message never loses its tags.
     const text = typeof r.text === "string" ? r.text.trim().slice(0, 900) : "";
     const content = [text, ...tags].filter((s) => s !== "").join(" ");
