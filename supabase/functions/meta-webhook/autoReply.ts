@@ -104,7 +104,7 @@ import {
 import type { OrderDraft } from "./orderDraft.ts";
 import { runReceiptStep, type ReceiptDeps, type ReceiptRun } from "./receiptFlow.ts";
 import { receiptSourcePaths } from "./receiptCheck.ts";
-import { parseCardSlugs, sendProductCards } from "./productCards.ts";
+import { cardsRequested, parseCardSlugs, withCardsOffer, sendProductCards } from "./productCards.ts";
 import { buildQuickReplies, choicesAsText, parseChoices, type Choices, type QuickReply } from "./quickReplies.ts";
 
 /** One sent sketch for public.social_sketch_files (add-only, 2026-11-26). */
@@ -462,6 +462,15 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
       kind = "reply";
       // Parse BEFORE cleanBotReply strips the fences.
       if (deps.cards) cardSlugs = parseCardSlugs(raw);
+      // ONLY ON REQUEST (add-only, 2026-12-08): nobody asked to see the models → no cards.
+      const cardsUnasked = cardSlugs.length > 0 && !cardsRequested(
+        pendingInbound(thread).map((r) => r.text),
+        [...thread].reverse().find((r) => r.direction === "out" && r.text)?.text,
+      );
+      if (cardsUnasked) {
+        deps.log("info", `product cards ${row.channel}: not requested, ${cardSlugs.length} dropped`);
+        cardSlugs = [];
+      }
       if (deps.quickReplies) choices = parseChoices(raw);
       if (deps.sketch) {
         // A photo already taken as a bank receipt is never placed on a product.
@@ -524,6 +533,7 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
           allowPriceList: pendingInbound(thread).some((r) => typeof r.text === "string" && ASKS_FOR_MODELS_RE.test(r.text)),
         },
       )];
+      if (cardsUnasked) texts = texts.map((t) => withCardsOffer(t, isEnglishReply(t)));
     }
 
     // INTRO (add-only, owner 2026-11-14): first bot send in this conversation
@@ -741,9 +751,21 @@ export const PHOTO_BLOCK_NUDGE =
 const ANY_BLOCK_RE = /```maika-(?:mockup|generate|order)/;
 const DESIGN_FENCE_RE = /```maika-(?:mockup|generate)\s*[\s\S]*?```/g;
 
+/**
+ * WHICH PRODUCT? (add-only, daily review 2026-12-08): flat artwork with no words
+ * → the model rightly asked „რომელ ნივთზე გნებავთ…?" and the nudge then forced a
+ * block, so the question went out together with „ესკიზს ვამზადებ" and a sketch
+ * on a guessed t-shirt. A reply that asks which product is complete as it is.
+ */
+const WHICH_PRODUCT_RE =
+  /(?:რომელ|რა)\s+(?:ნივთ|პროდუქტ|ტანსაცმ)[^.!?\n]*\?|რაზე\s+(?:გნებავთ|გსურთ|გინდათ)[^.!?\n]*\?|(?:მაისურზე|ჰუდი?ზე)[^.!?\n]*\sთუ\s[^.!?\n]*\?|\b(?:which|what)\s+(?:product|item|garment)\b[^.!?\n]*\?/i;
+export function asksWhichProduct(raw: string): boolean {
+  return WHICH_PRODUCT_RE.test(String(raw ?? ""));
+}
+
 /** Photos went to the model and its reply has no mockup / generate / order block. */
 export function needsPhotoBlockNudge(raw: string, visionNumbers: readonly number[]): boolean {
-  return visionNumbers.length > 0 && !ANY_BLOCK_RE.test(String(raw ?? ""));
+  return visionNumbers.length > 0 && !ANY_BLOCK_RE.test(String(raw ?? "")) && !asksWhichProduct(raw);
 }
 
 /** The closed maika-mockup / maika-generate fences of a text, prose dropped. */

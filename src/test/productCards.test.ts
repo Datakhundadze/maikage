@@ -7,7 +7,7 @@ import {
   MAX_CARDS_PER_REPLY,
   PRODUCT_CARD_SLUGS,
   cardUrl,
-  parseCardSlugs,
+  CARDS_OFFER_LINE, cardsRequested, withCardsOffer, parseCardSlugs,
   sendProductCards,
 } from "../../supabase/functions/meta-webhook/productCards";
 import { cleanBotReply } from "../../supabase/functions/meta-webhook/botReply";
@@ -54,6 +54,24 @@ describe("product cards", () => {
       "record sketch card:apron", "img https://maika.ge/bot-cards/apron.jpg", "mark r1 m2",
       "record sketch card:tote-bag", "img https://maika.ge/bot-cards/tote-bag.jpg",
     ]);
+  });
+
+  it("cards only when the customer asks to see them (daily review 2026-12-08)", () => {
+    expect(cardsRequested(["გამარჯობა", "ლურჯი ფერის ჰუდები გაქვთ ელვით?"], null)).toBe(false);
+    expect(cardsRequested(["გამარჯობა. ფერები მაინტერესებს ჰუდების"], null)).toBe(false);
+    expect(cardsRequested(["მაისური და ჰუდი გაქვთ თქვენ?"], "მადლობა!")).toBe(false);
+    for (const t of ["სად ვნახო? ან თქვენ მანახეთ", "ფოტო", "85 ლარიანი მანახეთ", "მაჩვენეთ", "Show me gray ones", "manaxet ra", "ნახვა შეიძლება?"]) {
+      expect(cardsRequested([t], null), t).toBe(true);
+    }
+    expect(cardsRequested(["კი"], `გვაქვს.\n\n${CARDS_OFFER_LINE}`)).toBe(true);
+    expect(cardsRequested([null], undefined)).toBe(false);
+  });
+
+  it("without cards the lead-in becomes an offer", () => {
+    expect(withCardsOffer("JEL Zipper — 105₾\n\nმარაგს ოპერატორი გადაგიმოწმებთ. აირჩიეთ მოდელი:", false))
+      .toBe(`JEL Zipper — 105₾\n\nმარაგს ოპერატორი გადაგიმოწმებთ.\n\n${CARDS_OFFER_LINE}`);
+    expect(withCardsOffer("აი, ჰუდების მოდელები:", false)).toBe(CARDS_OFFER_LINE);
+    expect(withCardsOffer("We have two.", true)).toBe(`We have two.\n\nI can send you photos of the models if you like.`);
   });
 
   it("the DM rules tell the model to send cards with only listed slugs", () => {

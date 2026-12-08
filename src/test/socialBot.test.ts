@@ -720,6 +720,7 @@ describe("runAutoReply product cards", () => {
   it("sends the text, then one image per card", async () => {
     const images: string[] = [];
     const f = fakeDeps({
+      thread: [row({ meta_message_id: "m1", text: "ჰუდები მაჩვენეთ", sent_at: "2026-11-01T08:00:00.000Z" })],
       askBot: async () => "აი, ჰუდების მოდელები:\n```maika-cards\nhoodie-gildan\nhoodie-jel-standard\nbogus\n```",
       cards: { sendImage: async (_c, _to, url) => { images.push(url); return { ok: true, messageId: `img${images.length}` }; } },
     });
@@ -730,6 +731,19 @@ describe("runAutoReply product cards", () => {
     expect(f.records.filter((r) => r.text.startsWith("card:")).map((r) => [r.kind, r.text, r.mid])).toEqual([
       ["sketch", "card:hoodie-gildan", "img1"], ["sketch", "card:hoodie-jel-standard", "img2"],
     ]);
+  });
+
+  it("not asked to see them → no cards, the text offers photos (2026-12-08)", async () => {
+    const images: string[] = [];
+    const f = fakeDeps({
+      askBot: async () => "JEL Zipper — 105₾. აირჩიეთ მოდელი:\n```maika-cards\nhoodie-jel-zipper\n```",
+      cards: { sendImage: async (_c, _to, url) => { images.push(url); return { ok: true, messageId: "i" }; } },
+    });
+    expect(await runAutoReply(trigger, f.deps)).toBe("reply");
+    expect(images).toEqual([]);
+    const text = f.sent.map((s) => s.text).join("\n");
+    expect(text).toContain("თუ გინდათ, მოდელების ფოტოებს გამოგიგზავნით.");
+    expect(text).not.toContain("აირჩიეთ მოდელი:");
   });
 
   it("without the cards dep the block is just dropped", async () => {
