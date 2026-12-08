@@ -49,6 +49,31 @@ export function parseCardSlugs(raw: string): string[] {
   return out;
 }
 
+/**
+ * ONLY ON REQUEST (add-only, daily review 2026-12-08; owner 2026-12-04: cards
+ * only when the customer explicitly asks to see them). The prompt says so, yet
+ * „ლურჯი ფერის ჰუდები გაქვთ ელვით?" still got two cards. Cards now go out only
+ * when the customer's unanswered messages ask to see / be sent something, or
+ * our last message offered the photos. Otherwise the text offers them.
+ */
+const ASKS_TO_SEE_RE =
+  /ფოტო|სურათ|ნახვ|ნახოთ|ნახავ|მანახ|გვანახ|მენახ|ვნახ|მაჩვენ|გვაჩვენ|აჩვენ|გამომიგზავნ|გამოგვიგზავნ|გამოგზავნ|ჩამიგდ|მომწერეთ ფოტ|როგორ გამოიყურებ|\b(?:show|see|photos?|pics?|pictures?|images?|look like)\b|foto|surat|manax|manakh|vnax|vnakh|naxva|nakhva|machven|gamomigzavn|фото|покаж/i;
+export const CARDS_OFFER_LINE = "თუ გინდათ, მოდელების ფოტოებს გამოგიგზავნით.";
+export const CARDS_OFFER_LINE_EN = "I can send you photos of the models if you like.";
+const OFFERED_PHOTOS_RE = /ფოტოებს გამოგიგზავნ|ფოტოები გამოგიგზავნ|გაჩვენოთ|send you photos/i;
+
+export function cardsRequested(pendingTexts: (string | null | undefined)[], lastOutText: string | null | undefined): boolean {
+  if (pendingTexts.some((t) => typeof t === "string" && ASKS_TO_SEE_RE.test(t))) return true;
+  return typeof lastOutText === "string" && OFFERED_PHOTOS_RE.test(lastOutText);
+}
+
+/** The reply without its cards: a closing „აირჩიეთ მოდელი:" lead-in becomes the offer line. */
+export function withCardsOffer(text: string, english: boolean): string {
+  const offer = english ? CARDS_OFFER_LINE_EN : CARDS_OFFER_LINE;
+  const body = text.trimEnd().replace(/(^|[.!?\n])[^.!?\n]*:$/, "$1").trimEnd();
+  return body === "" ? offer : `${body}\n\n${offer}`;
+}
+
 export function cardUrl(slug: string): string {
   return `${CARD_BASE_URL}${slug}.jpg`;
 }

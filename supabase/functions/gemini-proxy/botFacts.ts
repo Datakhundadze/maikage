@@ -16,7 +16,8 @@ export type FactScope = "site" | "dm" | "email";
 export interface FactRow { fact: string; scope?: string | null }
 
 const MAX_FACT_CHARS = 600;
-const MAX_BLOCK_CHARS = 8000;
+// 2026-12-08: 8000 → 12000. The DM block was at 7.2k and rows over the limit (the NEWEST) are dropped silently.
+const MAX_BLOCK_CHARS = 12000;
 const CACHE_MS = 60_000;
 const READ_TIMEOUT_MS = 1500;
 

@@ -251,6 +251,10 @@ describe("photo block nudge: units", () => {
   it("needed only with photos sent to the model and no mockup / generate / order block", () => {
     expect(needsPhotoBlockNudge(PROSE, [1])).toBe(true);
     expect(needsPhotoBlockNudge(PROSE, [])).toBe(false);
+    // 2026-12-08: a reply asking which product is complete — no forced sketch.
+    expect(needsPhotoBlockNudge("ამ სურათის დაბეჭდვა შეგვიძლია. რომელ ნივთზე გნებავთ ესკიზის ნახვა — მაისურზე, ჰუდიზე თუ სხვა პროდუქტზე?", [1])).toBe(false);
+    expect(needsPhotoBlockNudge("Which product would you like it on?", [1])).toBe(false);
+    expect(needsPhotoBlockNudge("შავ ჰუდიზე ესკიზს მოგიმზადებთ. რა ზომა გჭირდებათ?", [1])).toBe(true);
     expect(needsPhotoBlockNudge(`${PROSE}\n${MOCK(TEE)}`, [1])).toBe(false);
     expect(needsPhotoBlockNudge("```maika-generate\n{\"prompt\":\"x\"}\n```", [1])).toBe(false);
     expect(needsPhotoBlockNudge("```maika-order\n{\"confirm\":true}\n```", [1])).toBe(false);

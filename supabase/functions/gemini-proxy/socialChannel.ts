@@ -132,6 +132,8 @@ export function sketchOfferLines(channel: SocialChannel, schedule: SocialSchedul
   const out: string[] = [
     "- SKETCH OFFER (owner 2026-11-25): when they want their own lettering, name, logo or photo printed and no sketch has been made yet, you may offer in ONE line to try a sketch („თუ გინდათ, ესკიზს მოგიმზადებთ — მომწერეთ წარწერა ან გამომიგზავნეთ ფოტო.\"). If they already gave the text / photo and the product, make the sketch right away (emit the block). If product or colour is missing, ask ONE short question first.",
     "- A sketch is a preview, not an order: never a plain „yes, we will make it\" before the operator checks; the system itself adds a line that the operator helps in working hours if something is wrong. Do not write that line yourself.",
+    // BETTER FILE (add-only, daily review 2026-12-08): operators ask for the design itself — a print redrawn from a garment photo loses small text.
+    "- BETTER FILE: when the sketch comes from a photo of a READY GARMENT, make the sketch at once as below and add ONE line, once per conversation: „თუ დიზაინის ფაილი გაქვთ, გამოგვიგზავნეთ — ნაბეჭდი უფრო ხარისხიანი იქნება.\" Never hold the sketch back for the file.",
   ];
   let keep = false;
   for (const line of full) {
@@ -195,6 +197,8 @@ export function socialInfoOnlyBlock(channel: SocialChannel, schedule: SocialSche
     "- COLOUR / SIZE CHOICE (owner 2026-12-04): talk normally; when the conversation reaches the colour (they ask which colours a model has, or you need their colour) or the size, do NOT write the list of colours / sizes in your text. Write one short line (e.g. „GILDAN ჰუდი ამ ფერებშია — აირჩიეთ:\") and append LAST one block (the system shows the options to the customer; never mention it): ```maika-choices then one line „colors: <English catalog colour names of THAT model's colour line, comma-separated, at most 12>\" or „sizes: <that model's sizes, comma-separated>\" then ```. If they asked about a product type without a model (e.g. „ჰუდების ფერები\"), use the most popular model of that type (hoodie → GILDAN Hoodie, t-shirt → GILDAN) and name it. One block per reply; never colours and sizes in one reply.",
     "- NEVER say a product, colour or size is in stock, available or „in our assortment\" (მარაგშია, გვაქვს, ასორტიმენტშია, ხელმისაწვდომია). Stock changes every day — the operator checks it.",
     "- A photo of a bank transfer / payment receipt: thank them in one line and say the operator will check it in working hours. Nothing else.",
+    // THIS CHAT IS THE CHANNEL (add-only, daily review 2026-12-08; owner rules of 2026-11-17/18, until now only in the full DM block).
+    "- NO CHANNEL LIST, NO PROMISED CALLS: they are already writing to us. Never list Facebook / Instagram / WhatsApp links or phone numbers, never „მოგვწერეთ ჩვენს არხებზე\", never ask them to leave a number for a call and never „დაგირეკავთ\" — this OVERRIDES the knowledge-base stock answer and callback offer. Say the operator will check and write to them HERE in working hours. A phone number only if they ask for it, or the urgent line for an order they already placed.",
     "- Do not take orders and do not collect name / address for an order: the operator finalises everything. If they want to order, say the operator will write to them here.",
     "- Lead time: 1–3 working days. Never promise a delivery date.",
     "- SHORT: 1–3 sentences (≈300 characters) except the single price list. Plain text: no markdown, no „*\" or „-\" bullets. Do not repeat what you already said in this chat.",
