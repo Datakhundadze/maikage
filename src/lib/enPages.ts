@@ -179,6 +179,7 @@ export const EN_HUB: EnPageCopy = {
         { href: "/en/ai-t-shirt-design", label: "AI T-shirt design" },
         { href: "/en/name-and-number-printing", label: "Name & number printing" },
         { href: "/en/new-year-photo-gift", label: "New Year photo gift" },
+        { href: "/en/t-shirt-printing-single-piece", label: "Single-piece T-shirt printing" },
       ],
     },
     {
@@ -244,6 +245,7 @@ export const EN_TSHIRT: EnPageCopy = {
         { href: "/en/dtf-printing", label: "DTF printing" },
         { href: "/en/screen-printing", label: "Screen printing" },
         { href: "/en/logo-embroidery", label: "Logo embroidery" },
+        { href: "/en/t-shirt-printing-single-piece", label: "Single-piece T-shirt printing" },
       ],
     },
     {
@@ -340,6 +342,7 @@ export const EN_DTF: EnPageCopy = {
       ],
       note: "For large runs screen printing is often cheaper, for a premium look we recommend embroidery, and for names and numbers — FLEX.",
       links: [
+        { href: "/en/t-shirt-printing-single-piece", label: "Single-piece T-shirt printing" },
         { href: "/en/screen-printing", label: "Screen printing" },
         { href: "/en/logo-embroidery", label: "Embroidery" },
       ],
@@ -947,7 +950,7 @@ export const EN_PHOTO: EnPageCopy = {
         "Pick the colour and size and see how it looks on screen.",
         "Pay online, or come to the showroom and order in person.",
       ],
-      links: [DESIGNER],
+      links: [DESIGNER, { href: "/en/t-shirt-printing-single-piece", label: "Single-piece T-shirt printing" }],
     },
     {
       h2: "Which photo works best",
@@ -1263,6 +1266,122 @@ export const EN_NY_GIFT: EnPageCopy = {
   serviceType: "New Year photo gifts — printing on T-shirts, hoodies and phone cases",
 };
 
+// ── /en/t-shirt-printing-single-piece ↔ /maisurebis-bechdva-erti-tsalidan ───
+// Same facts and rules as the Georgian page: DTF from one piece, screen
+// printing and embroidery for large quantities only, team kits from 10–12
+// sets, no product price (a link to the price list), courier prices from
+// FAQ_DELIVERY_PRICES, the item list from the constructor's own filter (a
+// paused product — Mug — drops out and returns on its own; Sport never).
+
+const EN_ONE_PIECE_ITEMS: readonly [ProductType, ServiceBullet, ServiceLink][] = [
+  [
+    "T-Shirt",
+    { term: "T-shirt", text: `a photo, logo or text — on the front, the back or both${enHasBrand("T-Shirt", /KIDS/) ? ", in kids' sizes too" : ""}.` },
+    { href: "/t-shirt", label: "T-shirts" },
+  ],
+  [
+    "Hoodie",
+    { term: "Hoodie", text: `a photo or logo on the front or the back${enHasBrand("Hoodie", /Zipper/) ? "; on a zip hoodie, on the back" : ""}.` },
+    { href: "/hoodie", label: "Hoodies" },
+  ],
+  ["Phone Case", { term: "Phone case", text: "mainly iPhone, Xiaomi and Samsung models." }, { href: "/phone-case", label: "Phone cases" }],
+  ["Tote Bag", { term: "Tote bag", text: "an everyday bag with your design." }, { href: "/tote-bag", label: "Tote bags" }],
+  ["Mug", { term: "Mug", text: "with a photo or text." }, { href: "/mug", label: "Mugs" }],
+  ["Cap", { term: "Cap", text: "a short line of text or a small logo on the front." }, { href: "/cap", label: "Caps" }],
+  ["Apron", { term: "Apron", text: "with a name, text or a logo." }, { href: "/apron", label: "Aprons" }],
+];
+const enOnePieceItems = EN_ONE_PIECE_ITEMS.filter(([t]) => EN_ORDERABLE.includes(t));
+
+export const EN_ONE_PIECE: EnPageCopy = {
+  slug: "t-shirt-printing-single-piece",
+  path: "/en/t-shirt-printing-single-piece",
+  kaPath: "/maisurebis-bechdva-erti-tsalidan",
+  seo: {
+    title: "Single-piece T-shirt printing in Tbilisi — no minimum order | maika.ge",
+    description: `T-shirt, hoodie and custom item printing in Tbilisi from a single piece, no minimum order: full-colour DTF, ready in ${LEAD_TIME_EN}, courier across Georgia or showroom pick-up.`,
+  },
+  name: "Single-piece T-shirt printing",
+  h1: "Single-piece T-shirt printing in Tbilisi — no minimum order",
+  intro: `maika.ge in Tbilisi (Dinamo Arena, Gate 10) prints T-shirts, hoodies and other items from a single piece — there is no minimum order. We print with DTF in full colour, photos and logos alike, and orders are ready in ${LEAD_TIME_EN}. We deliver by courier across Georgia, or you pick up your order at the showroom. Design it yourself on the site or upload a photo or logo — AI design is free.`,
+  heroLinks: [DESIGNER, CONTACT_LINKS[0]],
+  images: [
+    { src: "/showroom/tee-white-front.webp", alt: "White T-shirt — we print even a single one with your photo, logo or text", width: 646, height: 948 },
+    { src: "/showroom/hoodie-black-front.webp", alt: "Black hoodie — printing from one piece, no minimum order", width: 809, height: 949 },
+  ],
+  sections: [
+    {
+      h2: "What you can order as a single piece",
+      body: "We print any of these items as a single piece — every one of them can be ordered online right now:",
+      bullets: enOnePieceItems.map(([, b]) => b),
+      links: enOnePieceItems.map(([, , l]) => l),
+    },
+    {
+      h2: "How to order one piece",
+      steps: [
+        "Open the designer and choose the item, colour and size.",
+        "Upload a photo or logo, type your text, or describe an idea and let the AI create a design for free.",
+        "Place the design on the item — you see exactly how it will look.",
+        "Order one piece or as many as you like and pay online, or come to the showroom and order in person.",
+      ],
+      links: [DESIGNER, { href: "/en/ai-t-shirt-design", label: "AI T-shirt design" }, { href: "/en/photo-t-shirt-printing", label: "Photo T-shirt printing" }],
+    },
+    {
+      h2: "Price of a single piece",
+      body: "Our price list shows the price of one piece: the item plus a one-sided A4 print on the front. It depends on the item and the model; the designer shows the exact total instantly.",
+      links: [{ href: "/en/t-shirt-printing#prices", label: "Prices by item" }],
+    },
+    {
+      h2: "Which method for which quantity",
+      body: "A single piece is printed with DTF: it needs no screen or setup and has no limit on colours, so printing just one T-shirt makes sense. Everything ordered on the site is printed with DTF.",
+      table: {
+        head: ["Method", "Quantity", "Best for"],
+        rows: [
+          ["DTF", "from one piece", "photos, colourful logos, text — any colours"],
+          ["Heat transfer (FLEX)", "from one piece", "names, numbers and simple one-colour text"],
+          ["Screen printing", "large runs", "the same logo on many items"],
+          ["Embroidery", "large quantities", "embroidered logos on polos, hoodies and caps"],
+        ],
+      },
+      note: "Screen printing and embroidery are for large quantities only — we don't use them for one or a few pieces. A logo in a small quantity is printed with DTF.",
+      links: [
+        { href: "/en/dtf-printing", label: "DTF printing" },
+        { href: "/en/screen-printing", label: "Screen printing" },
+        { href: "/en/logo-embroidery", label: "Logo embroidery" },
+      ],
+    },
+    {
+      h2: "Team kits — not from one piece",
+      body: "We sew football and basketball kits (shirt and shorts, logo, names and numbers) to order, from 10–12 kits. Already have a kit or a fan jersey? Bring it and we print a name and number even on a single shirt.",
+      links: [
+        { href: "/en/team-kits", label: "Team kits" },
+        { href: "/en/name-and-number-printing", label: "Name & number printing" },
+      ],
+    },
+    { h2: "Printing on your own garment", body: BROUGHT_ITEM_EN },
+    { h2: "Lead time and delivery", body: `Orders are ready in ${LEAD_TIME_EN}; need it for a specific day? Message us before you order. ${COURIER_EN}` },
+    {
+      h2: "Showroom at Dinamo Arena",
+      body: `You can see the items, order and pick up your order at our showroom: ${SHOWROOM_EN}. Open ${HOURS_EN}. We have been sewing and printing in Tbilisi for 15 years.`,
+      links: [{ href: "/contact", label: "Map and directions" }],
+    },
+  ],
+  faqHeading: "Single-piece printing — FAQ",
+  faq: [
+    { q: "Will you print just one T-shirt?", a: "Yes. We print a single T-shirt, hoodie or other item with DTF — there is no minimum order. A photo, a logo or any full-colour design." },
+    { q: "How many days does it take?", a: `${LEAD_TIME_EN}. Need it for a specific day? Message us before you order.` },
+    { q: "Can you screen print a single piece?", a: "No. Screen printing is for large runs: the more you order, the cheaper each piece. One or a few pieces are printed with DTF." },
+    { q: "Can you embroider a single piece?", a: "No. We embroider logos for large quantities — on polos, hoodies and caps. On a single item we print the logo with DTF." },
+    { q: "Do you deliver to the regions?", a: `Yes. ${COURIER_EN} You can also pick up at the showroom — Dinamo Arena, Gate 10.` },
+    { q: "Will you sew a single team kit?", a: "No. We sew football and basketball kits from 10–12 kits. A name and number on your own shirt, though, we print even on a single piece." },
+  ],
+  cta: {
+    h2: "Print a single piece now",
+    body: "Putting the design together takes a few minutes — you see on screen how it will look. Questions? Message us.",
+    links: [DESIGNER, ...CONTACT_LINKS],
+  },
+  serviceType: "Single-piece T-shirt printing",
+};
+
 // ── Lists, links, JSON-LD ───────────────────────────────────────────────────
 
 /** Every English page, hub first. */
@@ -1284,6 +1403,7 @@ export const EN_PAGE_LIST: readonly EnPageCopy[] = [
   EN_AI_DESIGN,
   EN_NAME_NUMBER,
   EN_NY_GIFT,
+  EN_ONE_PIECE,
 ];
 
 /** path → page, for the router. */

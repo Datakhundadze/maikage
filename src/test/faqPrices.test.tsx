@@ -181,7 +181,8 @@ describe("live /faq renders every Q&A from FAQ_GROUPS", () => {
     expect(triggers.map((t) => t.textContent)).toEqual(ALL.map((i) => i.q));
     for (const t of triggers) fireEvent.click(t);
     const answers = [...container.querySelectorAll('[role="region"]')].map((r) => r.textContent);
-    expect(answers).toEqual(ALL.map((i) => i.a));
+    // An item with a link shows it under the answer (FaqItem.link).
+    expect(answers).toEqual(ALL.map((i) => i.a + (i.link?.label ?? "")));
     expect(container.textContent).not.toContain("undefined");
   });
 });

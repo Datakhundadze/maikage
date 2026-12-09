@@ -346,6 +346,7 @@ export const PRINTING_PAGE: ServicePageCopy = {
         { href: "/dtf-bechdva", label: "DTF ბეჭდვა" },
         { href: "/shelkografia", label: "შოლკოგრაფია" },
         { href: "/logos-kargva", label: "ლოგოს ქარგვა" },
+        { href: "/maisurebis-bechdva-erti-tsalidan", label: "მაისურების ბეჭდვა ერთი ცალიდან" },
       ],
     },
     {
@@ -861,6 +862,7 @@ export const DTF_PAGE: ServicePageCopy = {
         { term: "ყოველ ცალზე სხვა დიზაინი", text: "მაგალითად, გუნდის მაისურებზე სხვადასხვა სახელი ან ოჯახის მაისურებზე სხვადასხვა ფოტო." },
         { term: "ფოტო და ფერადი დიზაინი", text: "ფერების რაოდენობა ფასსა და ვადაზე გავლენას არ ახდენს." },
       ],
+      links: [{ href: "/maisurebis-bechdva-erti-tsalidan", label: "მაისურების ბეჭდვა ერთი ცალიდან" }],
     },
     {
       h2: "რომელ ქსოვილზე იბეჭდება",
@@ -2021,7 +2023,7 @@ export const PHOTO_PAGE: ServicePageCopy = {
         "აირჩიე ფერი და ზომა და ეკრანზევე ნახე, როგორ გამოჩნდება.",
         "გადაიხადე ონლაინ, ან მობრძანდი შოურუმში და ადგილზე შეუკვეთე.",
       ],
-      links: [DESIGNER_LINK],
+      links: [DESIGNER_LINK, { href: "/maisurebis-bechdva-erti-tsalidan", label: "მაისურების ბეჭდვა ერთი ცალიდან" }],
     },
     {
       h2: "როგორი ფოტო ჯობია",
@@ -2431,6 +2433,171 @@ export const NY_PHOTO_GIFT_PAGE: ServicePageCopy = {
   serviceType: "საახალწლო საჩუქარი ფოტოთი — ბეჭდვა მაისურზე, ჰუდზე და ქეისზე",
 };
 
+// ── /maisurebis-bechdva-erti-tsalidan — printing from a single piece ────────
+// "რომელი კომპანია ბეჭდავს მაისურებს ერთი ცალიდან საქართველოში?" — Copilot
+// names other print shops, never maika.ge. The intro is the direct, quotable
+// answer (AI chats lift the first sentences). Facts: DTF from one piece,
+// screen printing and embroidery only for large quantities (a mistake AI
+// answers make), team kits from 10–12 sets (as on the kit pages), lead time
+// LEAD_TIME_KA, courier prices COURIER_SENTENCE, showroom SHOWROOM_KA, AI
+// design free. No product price: a link to the price table only.
+//
+// The item list is the constructor's own (ORDERABLE_PRODUCTS, like the New
+// Year page): a paused product (Mug) drops out and returns with no edit here.
+// Sport (team kits) is never a single-piece item.
+
+const ONE_PIECE_PATH = "/maisurebis-bechdva-erti-tsalidan";
+
+/** One line per product, in the page's order; Sport (team kits) is left out on purpose. */
+const ONE_PIECE_ITEMS: readonly [ProductType, ServiceBullet, ServiceLink][] = [
+  [
+    "T-Shirt",
+    { term: "მაისური", text: `ფოტო, ლოგო ან წარწერა — წინა მხარეს, ზურგზე ან ორივეზე${KIDS_TEE ? ", საბავშვო ზომებითაც" : ""}.` },
+    { href: "/t-shirt", label: "მაისურები" },
+  ],
+  [
+    "Hoodie",
+    { term: "ჰუდი", text: `ფოტო ან ლოგო წინა მხარეს ან ზურგზე${ZIP_HOODIE ? "; ელვიან ჰუდზე — ზურგზე" : ""}.` },
+    { href: "/hoodie", label: "ჰუდები" },
+  ],
+  [
+    "Phone Case",
+    { term: "ტელეფონის ქეისი", text: "ძირითადად iPhone, Xiaomi და Samsung მოდელებზე." },
+    { href: "/phone-case", label: "ტელეფონის ქეისები" },
+  ],
+  [
+    "Tote Bag",
+    { term: "ნაჭრის ჩანთა", text: "ყოველდღიური ჩანთა შენი დიზაინით." },
+    { href: "/tote-bag", label: "ნაჭრის ჩანთები" },
+  ],
+  [
+    "Mug",
+    { term: "ჭიქა", text: "ფოტოთი ან წარწერით." },
+    { href: "/mug", label: "ჭიქები" },
+  ],
+  [
+    "Cap",
+    { term: "კეპი", text: "მოკლე წარწერა ან პატარა ლოგო წინა მხარეს." },
+    { href: "/cap", label: "კეპები" },
+  ],
+  [
+    "Apron",
+    { term: "წინსაფარი", text: "სახელით, წარწერით ან ლოგოთი." },
+    { href: "/apron", label: "წინსაფრები" },
+  ],
+];
+
+/** The single-piece items the constructor can take an order for right now. */
+export const ONE_PIECE_PRODUCTS: readonly ProductType[] = ONE_PIECE_ITEMS.map(([t]) => t).filter((t) => ORDERABLE_PRODUCTS.includes(t));
+const onePieceItems = ONE_PIECE_ITEMS.filter(([t]) => ONE_PIECE_PRODUCTS.includes(t));
+
+export const ONE_PIECE_PAGE: ServicePageCopy = {
+  slug: "maisurebis-bechdva-erti-tsalidan",
+  path: ONE_PIECE_PATH,
+  seo: {
+    title: `მაისურების ბეჭდვა ერთი ცალიდან — თბილისი, ${LEAD_TIME_KA.split(" ")[0]} დღე | maika.ge`,
+    description: `მაისურზე, ჰუდზე და სხვა ნივთზე ბეჭდვა ერთი ცალიდან, მინიმალური რაოდენობის გარეშე — DTF, სრული ფერი. მზადდება ${LEAD_TIME_KA}ში, მიწოდება მთელ საქართველოში.`,
+  },
+  name: SERVICE_PAGE_NAMES["maisurebis-bechdva-erti-tsalidan"],
+  h1: "მაისურზე ბეჭდვა ერთი ცალიდან — მინიმალური რაოდენობის გარეშე",
+  intro: `maika.ge თბილისში (დინამო არენა, მე-10 კარი) მაისურებს, ჰუდებს და სხვა ნივთებს ერთი ცალიდან ბეჭდავს — მინიმალური რაოდენობა არ არის. ვბეჭდავთ DTF ტექნოლოგიით, სრულ ფერში, ფოტოსაც და ლოგოსაც; შეკვეთა მზადდება ${LEAD_TIME_KA}ში. კურიერით ვაწვდით მთელ საქართველოში, ან შეკვეთას შოურუმში აიღებ. დიზაინს საიტზე თავად აწყობ ან ფოტოს თუ ლოგოს ატვირთავ — AI დიზაინიც უფასოა.`,
+  heroLinks: [DESIGNER_LINK, ...CONTACT_LINKS.slice(0, 1)],
+  images: [
+    { src: "/showroom/tee-white-front.webp", alt: "თეთრი მაისური — ერთ ცალსაც დაგიბეჭდავთ შენი ფოტოთი, ლოგოთი ან წარწერით", width: 646, height: 948 },
+    { src: "/showroom/hoodie-black-front.webp", alt: "შავი ჰუდი — ბეჭდვა ერთი ცალიდან, მინიმალური რაოდენობის გარეშე", width: 809, height: 949 },
+  ],
+  sections: [
+    {
+      h2: "რა შეგიძლია შეუკვეთო ერთი ცალიდან",
+      body: "ამ ნივთებიდან ნებისმიერს ერთ ცალსაც დაგიბეჭდავთ — ყველა მათგანი ახლავე შეგიძლია შეუკვეთო ონლაინ:",
+      bullets: onePieceItems.map(([, bullet]) => bullet),
+      links: onePieceItems.map(([, , link]) => link),
+    },
+    {
+      h2: "როგორ შევუკვეთო ერთი ცალი",
+      steps: [
+        "გახსენი კონსტრუქტორი და აირჩიე ნივთი, ფერი და ზომა.",
+        "ატვირთე ფოტო ან ლოგო, დაწერე წარწერა, ან აღწერე იდეა და AI დიზაინს უფასოდ შეგიქმნის.",
+        "განათავსე დიზაინი ნივთზე — როგორ გამოჩნდება, ეკრანზევე ნახავ.",
+        "შეუკვეთე ერთი ცალი ან რამდენიც გინდა და გადაიხადე ონლაინ, ან მობრძანდი შოურუმში და ადგილზე შეუკვეთე.",
+      ],
+      links: [DESIGNER_LINK, { href: "/ai-dizaini", label: "AI დიზაინი მაისურზე" }, { href: "/maisurze-potos-dabechdva", label: "მაისურზე ფოტოს დაბეჭდვა" }],
+    },
+    {
+      h2: "ერთი ცალის ფასი",
+      body: "ფასების ცხრილში სწორედ ერთი ცალის ფასია: ნივთი და ცალმხრივი A4 ბეჭდვა წინა მხარეს. ფასი ნივთსა და მოდელზეა დამოკიდებული; ზუსტ ჯამს კონსტრუქტორი მაშინვე გაჩვენებს.",
+      links: [NY_PRICES_LINK],
+    },
+    {
+      h2: "რომელი მეთოდი რა რაოდენობისთვის",
+      body: "ერთ ცალს DTF ბეჭდვით ვბეჭდავთ: ცალკე ფორმის მომზადება არ სჭირდება, ფერების რაოდენობა შეზღუდული არ არის, ამიტომ ერთი მაისურის დაბეჭდვაც გამართლებულია. საიტიდან შეკვეთილი ყველა ნივთი DTF-ით იბეჭდება.",
+      table: {
+        head: ["მეთოდი", "რაოდენობა", "რისთვის"],
+        rows: [
+          ["DTF", "ერთი ცალიდან", "ფოტო, ფერადი ლოგო, წარწერა — ნებისმიერი ფერით"],
+          ["თერმული ბეჭდვა (FLEX)", "ერთი ცალიდან", "გვარი, ნომერი და მარტივი ერთფეროვანი წარწერა"],
+          ["შოლკოგრაფია", "დიდი ტირაჟი", "ერთი და იგივე ლოგო ბევრ ნივთზე"],
+          ["ქარგვა", "დიდი რაოდენობა", "ნაქარგი ლოგო პოლოებზე, ჰუდებზე და კეპებზე"],
+        ],
+      },
+      note: "შოლკოგრაფია და ქარგვა მხოლოდ დიდი რაოდენობისთვისაა — ერთი ან რამდენიმე ცალისთვის ამ მეთოდებს არ ვიყენებთ. ლოგოს მცირე რაოდენობაზე DTF-ით ვბეჭდავთ.",
+      links: [
+        { href: "/dtf-bechdva", label: "DTF ბეჭდვა" },
+        { href: "/shelkografia", label: "შოლკოგრაფია" },
+        { href: "/logos-kargva", label: "ლოგოს ქარგვა" },
+      ],
+    },
+    {
+      h2: "გუნდის ფორმები — არა ერთი ცალიდან",
+      body: "ფეხბურთისა და კალათბურთის ფორმებს (მაისური და შორტი, ლოგო, გვარი და ნომერი) ინდივიდუალურად ვკერავთ, 10–12 კომპლექტიდან. ფორმა ან გულშემატკივრის მაისური უკვე გაქვს? მოიტანე და გვარს და ნომერს ერთ მაისურზეც დაგიბეჭდავთ.",
+      links: [
+        { href: "/sportuli-formebi", label: "სპორტული ფორმები გვარით და ნომრით" },
+        { href: "/gvari-da-nomeri", label: "მაისურზე გვარის და ნომრის დაბეჭდვა" },
+      ],
+    },
+    {
+      h2: "ბეჭდვა შენს მოტანილ ნივთზე",
+      body: BROUGHT_ITEM_KA,
+    },
+    {
+      h2: "ვადა და მიწოდება",
+      body: `შეკვეთა მზადდება ${LEAD_TIME_KA}ში; კონკრეტული დღისთვის თუ გჭირდება, შეკვეთამდე მოგვწერე. ${COURIER_SENTENCE}`,
+    },
+    {
+      h2: "შოურუმი დინამო არენაზე",
+      body: `ნივთების ნახვა, შეკვეთა და მზა შეკვეთის აღება შოურუმშიც შეიძლება: ${SHOWROOM_KA}. ორშაბათიდან პარასკევის ჩათვლით 11:00–19:00, შაბათს 11:00–18:00, კვირას დაკეტილია. 15 წელია ვკერავთ და ვბეჭდავთ თბილისში.`,
+      links: [CONTACT_PAGE_LINK],
+    },
+  ],
+  faqHeading: "ხშირი კითხვები ერთი ცალის ბეჭდვაზე",
+  faq: [
+    {
+      q: "ერთ მაისურსაც დამიბეჭდავთ?",
+      a: "დიახ. ერთ მაისურს, ჰუდს თუ სხვა ნივთს DTF ბეჭდვით ვბეჭდავთ — მინიმალური რაოდენობა არ გვაქვს. შეიძლება ფოტოც, ლოგოც და ნებისმიერი ფერადი დიზაინიც.",
+    },
+    { q: "რამდენ დღეში მზადდება?", a: `${LEAD_TIME_KA}. კონკრეტული დღისთვის თუ გჭირდება, შეკვეთამდე მოგვწერე.` },
+    {
+      q: "შოლკოგრაფია ერთ ცალზე შეიძლება?",
+      a: "არა. შოლკოგრაფია დიდი ტირაჟისთვისაა: რაც მეტია რაოდენობა, მით იაფია ერთი ცალი. ერთ ან რამდენიმე ცალს DTF-ით ვბეჭდავთ.",
+    },
+    {
+      q: "ქარგვა ერთ ცალზე?",
+      a: "არა. ლოგოს ქარგვას დიდი რაოდენობისთვის ვაკეთებთ — პოლოებზე, ჰუდებზე და კეპებზე. ერთ ნივთზე ლოგოს DTF-ით დაგიბეჭდავთ.",
+    },
+    { q: "მიწოდება რეგიონებში?", a: `დიახ. ${COURIER_SENTENCE} შეკვეთის აღება შოურუმშიც შეიძლება — დინამო არენა, მე-10 კარი.` },
+    {
+      q: "გუნდის ფორმას ერთ კომპლექტს შემიკერავთ?",
+      a: "არა. ფეხბურთისა და კალათბურთის ფორმებს 10–12 კომპლექტიდან ვკერავთ. შენს მაისურზე გვარს და ნომერს კი ერთ ცალზეც დაგიბეჭდავთ.",
+    },
+  ],
+  cta: {
+    h2: "დაბეჭდე ერთი ცალი ახლავე",
+    body: "დიზაინის აწყობას რამდენიმე წუთი სჭირდება — ეკრანზევე ნახავ, როგორ გამოჩნდება. კითხვა თუ გაქვს, მოგვწერე.",
+    links: [DESIGNER_LINK, ...CONTACT_LINKS],
+  },
+  serviceType: "მაისურების ბეჭდვა ერთი ცალიდან",
+};
+
 /** Every service page, keyed by slug (SERVICE_PAGE_SLUGS order). */
 export const SERVICE_PAGES: Readonly<Record<ServicePageSlug, ServicePageCopy>> = {
   "maisurebze-bechdva": PRINTING_PAGE,
@@ -2452,6 +2619,7 @@ export const SERVICE_PAGES: Readonly<Record<ServicePageSlug, ServicePageCopy>> =
   "ai-dizaini": AI_DESIGN_PAGE,
   "gvari-da-nomeri": NAME_NUMBER_PAGE,
   "saakhaltslo-sachukari-fototi": NY_PHOTO_GIFT_PAGE,
+  "maisurebis-bechdva-erti-tsalidan": ONE_PIECE_PAGE,
 };
 
 /** The pages in SERVICE_PAGE_SLUGS order. */

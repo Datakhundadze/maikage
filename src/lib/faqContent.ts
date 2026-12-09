@@ -25,6 +25,11 @@ export const FAQ_PAGE = {
 export interface FaqItem {
   q: string;
   a: string;
+  /**
+   * Optional internal link shown under the answer on /faq (live + static).
+   * Not part of the FAQPage JSON-LD (the answer text stays the same there).
+   */
+  link?: { href: string; label: string };
 }
 
 export interface FaqGroup {
@@ -149,6 +154,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
       {
         q: "ფასდაკლება გაქვთ დიდი რაოდენობით შეკვეთაზე?",
         a: "დიახ, 10 ცალიდან ზემოთ ვრცელდება ფასდაკლება. ზუსტი ფასი დამოკიდებულია შეკვეთის დეტალებზე — დაგვიკავშირდით და შემოგთავაზებთ ინდივიდუალურ ფასს.",
+      },
+      {
+        q: "ბეჭდავთ ერთ ცალს?",
+        a: "დიახ. მაისურს, ჰუდს და სხვა ნივთებს DTF ბეჭდვით ერთი ცალიდან ვბეჭდავთ, მინიმალური რაოდენობის გარეშე. შოლკოგრაფია და ქარგვა მხოლოდ დიდი რაოდენობისთვისაა.",
+        link: { href: "/maisurebis-bechdva-erti-tsalidan", label: "მაისურების ბეჭდვა ერთი ცალიდან" },
       },
     ],
   },
