@@ -49,7 +49,7 @@ import { CATALOG_SEO, HOME_SEO } from "@/lib/pageSeo";
 import { DESIGN_TITLE_MAX, designFallbackDescription, designSeoTitle, isPlaceholderDesignName } from "@/lib/designSeo";
 import { buildDesignMetaDescription } from "@/lib/designMetaDescription";
 import { LANDING_SEO_OVERRIDES_KA, landingSeo } from "@/lib/landingSeo";
-import { FAQ_DELIVERY_PRICES, FAQ_GROUPS, FAQ_PAGE } from "@/lib/faqContent";
+import { FAQ_DELIVERY_PRICES, FAQ_GROUPS, FAQ_MUG_ORDERABLE, FAQ_PAGE, faqPageSchema } from "@/lib/faqContent";
 import { LANDING_COPY } from "@/lib/landingCopy";
 import { fromPrice } from "@/lib/landingPrice";
 import { PRICES, calculatePrice, getBackPrintExtras } from "@/lib/pricing";
@@ -1348,6 +1348,18 @@ describe("mug pause hides the mug offers", () => {
     expect(ALL_SERVICE_LINKS.some((l) => l.href === "/chiqaze-bechdva")).toBe(true);
   });
 
+  it("/faq follows the flag: no mug question, price or JSON-LD entry while paused", () => {
+    expect(FAQ_MUG_ORDERABLE).toBe(!paused);
+    const qa = FAQ_GROUPS.flatMap((g) => g.items.flatMap((i) => [i.q, i.a]));
+    const html = faqPageHtml(FAQ_PAGE, FAQ_GROUPS, { esc, link, style });
+    const schema = JSON.stringify(faqPageSchema(FAQ_GROUPS));
+    if (paused) {
+      for (const t of [...qa, html, schema]) expect(t).not.toMatch(/ჭიქ/);
+    } else {
+      expect(FAQ_GROUPS.flatMap((g) => g.items).some((i) => i.q === "რა ღირს ჭიქაზე ბეჭდვა?")).toBe(true);
+    }
+  });
+
   it("the dedicated mug pages stay (owner: route, SEO and service page are kept)", () => {
     expect(SERVICE_PAGES["chiqaze-bechdva"]).toBeDefined();
     expect(EN_PAGES["/en/mug-printing"]).toBeDefined();
@@ -1537,5 +1549,45 @@ describe("single-piece printing page", () => {
       expect(readFileSync(path.join(ROOT, "public", img.src)).length).toBeGreaterThan(0);
       expect(img.alt).toMatch(/[ა-ჰ]/);
     }
+  });
+});
+
+// ── Methods by quantity in the short texts (descriptions, menu, llms.txt) ────
+// AI answers read "1 ცალიდან — DTF, შოლკოგრაფია, FLEX და ქარგვა" as "every method
+// from one piece". Only DTF / FLEX are from one piece; screen printing and
+// embroidery are for large quantities.
+
+describe("one piece = DTF / FLEX only, in every short text", () => {
+  it("the /maisurebze-bechdva description, its home card and /en/t-shirt-printing say so", () => {
+    expect(PRINTING_PAGE.seo.description).toContain("DTF და FLEX 1 ცალიდან, შოლკოგრაფია და ქარგვა დიდი რაოდენობისთვის");
+    expect(SERVICE_LINKS.find((l) => l.href === "/maisurebze-bechdva")!.description).toContain(
+      "DTF და FLEX ერთი ცალიდანაც, შოლკოგრაფია და ქარგვა — დიდი რაოდენობისთვის",
+    );
+    expect(EN_PAGES["/en/t-shirt-printing"].seo.description).toContain(
+      "DTF and FLEX from a single item, screen printing and embroidery for large quantities",
+    );
+  });
+
+  it("no description, menu line or llms.txt line pairs one piece with screen printing / embroidery", () => {
+    const texts = [
+      ...SERVICE_PAGE_LIST.map((p) => p.seo.description),
+      ...ALL_SERVICE_LINKS.map((l) => l.description),
+      ...Object.values(EN_PAGES).map((p) => p.seo.description),
+      ...source("public/llms.txt").split("\n"),
+    ];
+    for (const t of texts) {
+      if (/ერთი ცალიდან|1 ცალიდან/.test(t) && /შოლკოგრაფ|ქარგვ/.test(t)) expect(t, t).toMatch(/დიდი რაოდენობ|დიდი ტირაჟ/);
+      if (/single item|single piece|one item|one piece/i.test(t) && /screen print|embroider/i.test(t)) expect(t, t).toMatch(/large (quantities|runs)/);
+    }
+  });
+
+  it("the single-piece page states no corporate minimum (only the kit pages' 10–12 sets)", () => {
+    const p = SERVICE_PAGES["maisurebis-bechdva-erti-tsalidan"];
+    const text = pageTexts(p).join("\n");
+    expect(text).not.toMatch(/\d+\s*ცალ/);
+    expect(text).not.toMatch(/ფასდაკლ/);
+    for (const m of text.matchAll(/\d+[–-]?\d*\s*კომპლექტ/g)) expect(m[0]).toBe("10–12 კომპლექტ");
+    const en = JSON.stringify(EN_PAGES["/en/t-shirt-printing-single-piece"]);
+    expect(en).not.toMatch(/\d+\s*(items|pieces)|discount/i);
   });
 });

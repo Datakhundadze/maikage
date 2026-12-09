@@ -224,7 +224,7 @@ export const EN_TSHIRT: EnPageCopy = {
   kaPath: "/maisurebze-bechdva",
   seo: {
     title: "T-shirt Printing in Tbilisi — From 1 Item, 1–3 Days | maika.ge",
-    description: `Custom T-shirt and hoodie printing in Tbilisi from a single item: DTF, screen printing, FLEX and embroidery. Upload a photo or logo and order online — ready in ${LEAD_TIME_EN}.`,
+    description: `T-shirt and hoodie printing in Tbilisi: DTF and FLEX from a single item, screen printing and embroidery for large quantities. Upload a photo or logo and order online — ready in ${LEAD_TIME_EN}.`,
   },
   name: "T-shirt & hoodie printing",
   h1: "T-shirt and hoodie printing in Tbilisi",

@@ -87,7 +87,7 @@ export const SERVICE_LINKS: readonly ServiceNavLink[] = [
   {
     href: "/maisurebze-bechdva",
     label: "მაისურებზე ბეჭდვა",
-    description: `შენი ფოტოთი, ლოგოთი ან წარწერით, ერთი ცალიდანაც — DTF, შოლკოგრაფია, FLEX და ქარგვა. მზადდება ${LEAD_TIME_KA}ში.`,
+    description: `შენი ფოტოთი, ლოგოთი ან წარწერით: DTF და FLEX ერთი ცალიდანაც, შოლკოგრაფია და ქარგვა — დიდი რაოდენობისთვის. მზადდება ${LEAD_TIME_KA}ში.`,
   },
   {
     href: "/hoodie",

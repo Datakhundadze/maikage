@@ -319,7 +319,7 @@ export const PRINTING_PAGE: ServicePageCopy = {
   path: "/maisurebze-bechdva",
   seo: {
     title: "მაისურებზე ბეჭდვა თბილისში — ფასები, 1–3 დღე | maika.ge",
-    description: `მაისურებზე და ჰუდებზე ბეჭდვა 1 ცალიდან — ფასები მოდელების მიხედვით, DTF, შოლკოგრაფია, FLEX და ქარგვა. შეუკვეთე ონლაინ, მზადდება ${LEAD_TIME_KA}ში.`,
+    description: `მაისურებზე და ჰუდებზე ბეჭდვა — ფასები მოდელების მიხედვით. DTF და FLEX 1 ცალიდან, შოლკოგრაფია და ქარგვა დიდი რაოდენობისთვის. მზადდება ${LEAD_TIME_KA}ში.`,
   },
   name: SERVICE_PAGE_NAMES["maisurebze-bechdva"],
   h1: "მაისურებზე ბეჭდვა თბილისში",
