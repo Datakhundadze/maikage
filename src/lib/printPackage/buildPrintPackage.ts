@@ -556,6 +556,13 @@ export function printFileName(index: number, total: number, side: Side): string 
   return `${total > 1 ? `item${index + 1}-` : ""}${side}.png`;
 }
 
+/** The sketch page of one item as its own JPEG, next to its print files
+ *  (owner 9.12: with several items in one order only the first sketch was
+ *  seen — the PDF has a page per item, but viewers often open page 1 only). */
+export function sketchFileName(index: number, total: number): string {
+  return `${total > 1 ? `item${index + 1}-` : ""}sketch.jpg`;
+}
+
 // ─── package ────────────────────────────────────────────────────────────────
 
 export interface BuildResult {
@@ -589,7 +596,9 @@ export async function buildPrintPackage(
       sides++;
     }
     onProgress?.(`ნივთი ${i + 1}: ფურცელი…`);
-    pages.push(await drawSheetPage(head, contact, { unit: u, index: i, total: units.length, prints }));
+    const page = await drawSheetPage(head, contact, { unit: u, index: i, total: units.length, prints });
+    pages.push(page);
+    files[sketchFileName(i, units.length)] = [page.jpeg, { level: 0 }];
   }
 
   const baseName = packageBaseName(head, num);
