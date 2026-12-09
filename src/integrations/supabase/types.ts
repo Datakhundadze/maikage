@@ -1313,6 +1313,10 @@ export type Database = {
           prompt: string | null
           size: string | null
           staff_notified_at: string | null
+          acked_at: string | null
+          acked_by_email: string | null
+          done_at: string | null
+          done_by_email: string | null
           status: string
           sub_product: string | null
           total_price: number
@@ -1347,6 +1351,10 @@ export type Database = {
           prompt?: string | null
           size?: string | null
           staff_notified_at?: string | null
+          acked_at?: string | null
+          acked_by_email?: string | null
+          done_at?: string | null
+          done_by_email?: string | null
           status?: string
           sub_product?: string | null
           total_price?: number
@@ -1380,6 +1388,10 @@ export type Database = {
           prompt?: string | null
           size?: string | null
           staff_notified_at?: string | null
+          acked_at?: string | null
+          acked_by_email?: string | null
+          done_at?: string | null
+          done_by_email?: string | null
           status?: string
           sub_product?: string | null
           total_price?: number
