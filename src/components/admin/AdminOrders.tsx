@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { needsAck, ACK_STATUS } from "@/lib/orderAck";
+import {
+  groupSection,
+  workingDaysSince,
+  isOverdue,
+  compareByWaitStart,
+  waitStartIso,
+  DONE_STATUS,
+  OVERDUE_WORKING_DAYS,
+  type OrderSection,
+} from "@/lib/orderProduction";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -114,6 +124,11 @@ interface Order {
   payment_provider: string;
   /** JSONB column added 2026-05-15; null for orders placed before then. */
   design_state: DesignState | null;
+  /** Stamped by the orders_log_status_change trigger (2026-12-09). */
+  acked_at?: string | null;
+  acked_by_email?: string | null;
+  done_at?: string | null;
+  done_by_email?: string | null;
 }
 
 const STATUS_OPTIONS = ["pending", "confirmed", "in_production", "shipped", "delivered", "cancelled"];
@@ -305,12 +320,55 @@ export default function AdminOrders() {
 
   // UNHANDLED PAID ORDERS FIRST (see src/lib/orderAck.ts). The order number
   // (#n) is taken from the chronological position, so pinning does not renumber.
+  //
+  // THEN EVERYTHING IN PRODUCTION, OLDEST WAIT FIRST (src/lib/orderProduction.ts,
+  // 2026-12-09). After „მივიღე" an order used to sink into the chronological
+  // list among finished ones and could be forgotten for days. It now stays in
+  // its own block until someone presses „მზადაა / გაცემულია"; past
+  // OVERDUE_WORKING_DAYS it is marked red. Finished, old and unpaid orders
+  // follow in a block that can be folded away.
   const displayGroups = useMemo(() => {
-    const numbered = groups.map((g, i) => ({ ...g, number: groups.length - i, unhandled: g.rows.some(needsAck) }));
-    const pinned = numbered.filter((g) => g.unhandled).reverse(); // oldest waiting first
-    return [...pinned, ...numbered.filter((g) => !g.unhandled)];
+    const numbered = groups.map((g, i) => {
+      const section: OrderSection = groupSection(g.rows);
+      return { ...g, number: groups.length - i, section, unhandled: section === "unhandled" };
+    });
+    const pinned = numbered.filter((g) => g.section === "unhandled").reverse(); // oldest waiting first
+    const earliest = (rows: Order[]) => [...rows].sort(compareByWaitStart)[0];
+    const production = numbered
+      .filter((g) => g.section === "production")
+      .sort((a, b) => compareByWaitStart(earliest(a.rows), earliest(b.rows)));
+    const rest = numbered.filter((g) => g.section === "rest");
+    return { pinned, production, rest };
   }, [groups]);
-  const unhandledCount = displayGroups.filter((g) => g.unhandled).length;
+  const unhandledCount = displayGroups.pinned.length;
+  const productionCount = displayGroups.production.length;
+  const overdueCount = displayGroups.production.filter((g) => g.rows.some((r) => r.status === ACK_STATUS && isOverdue(r))).length;
+  const [restOpen, setRestOpen] = useState<boolean>(() => {
+    try { return localStorage.getItem("maika-admin-orders-rest-open") === "1"; } catch { return false; }
+  });
+  const toggleRest = () => {
+    setRestOpen((v) => {
+      try { localStorage.setItem("maika-admin-orders-rest-open", v ? "0" : "1"); } catch { /* private mode */ }
+      return !v;
+    });
+  };
+  type ListItem =
+    | { kind: "header"; key: string; section: OrderSection }
+    | { kind: "group"; group: (typeof displayGroups.pinned)[number] };
+  const listItems = useMemo<ListItem[]>(() => {
+    const items: ListItem[] = [];
+    displayGroups.pinned.forEach((group) => items.push({ kind: "group", group }));
+    if (displayGroups.production.length > 0) {
+      items.push({ kind: "header", key: "h-production", section: "production" });
+      displayGroups.production.forEach((group) => items.push({ kind: "group", group }));
+    }
+    if (displayGroups.rest.length > 0) {
+      items.push({ kind: "header", key: "h-rest", section: "rest" });
+      if (restOpen) displayGroups.rest.forEach((group) => items.push({ kind: "group", group }));
+    }
+    return items;
+  }, [displayGroups, restOpen]);
+  const [finishing, setFinishing] = useState<string | null>(null);
   const [acking, setAcking] = useState<string | null>(null);
 
   // Attribution rows for every listed order. A cart's attribution row is keyed
@@ -654,6 +712,9 @@ export default function AdminOrders() {
       prev.map((o) => (ids.has(o.id) ? { ...o, [field]: value } : o)),
     );
     toast({ title: rows.length > 1 ? `განახლდა (${rows.length} ერთეული)` : "განახლდა" });
+    // Who / when („მიიღო … / დაასრულა …") is stamped by the database trigger,
+    // so re-read the rows to show it right away.
+    if (field === "status") fetchRef.current();
   }
 
   const paymentBadgeVariant = (s: string) => {
@@ -706,14 +767,51 @@ export default function AdminOrders() {
             🆕 მისაღები შეკვეთა: {unhandledCount} — გადახდილია და ჯერ არავის მიუღია. დააჭირეთ „მივიღე“-ს, როცა წარმოებაში გაუშვებთ.
           </div>
         )}
-        {displayGroups.map((group) => {
+        {listItems.map((item) => {
+          if (item.kind === "header") {
+            if (item.section === "production") {
+              return (
+                <div key={item.key} className="flex items-center justify-between gap-3 pt-3">
+                  <h3 className="text-sm font-semibold">
+                    🛠 წარმოებაში: {productionCount}
+                    {overdueCount > 0 && (
+                      <span className="ml-2 text-destructive">· {overdueCount} აგვიანებს ({OVERDUE_WORKING_DAYS} სამუშაო დღეზე მეტია)</span>
+                    )}
+                  </h3>
+                  <span className="text-xs text-muted-foreground">ძველი ზემოთ · დამზადების შემდეგ დააჭირეთ „მზადაა / გაცემულია“</span>
+                </div>
+              );
+            }
+            return (
+              <button
+                key={item.key}
+                onClick={toggleRest}
+                className="w-full flex items-center justify-between gap-3 pt-3 text-left"
+              >
+                <h3 className="text-sm font-semibold text-muted-foreground">
+                  ✅ დასრულებული და სხვა: {displayGroups.rest.length}
+                </h3>
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  {restOpen ? "დაკეცვა" : "ჩვენება"}
+                  {restOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </span>
+              </button>
+            );
+          }
+          const group = item.group;
           const order = group.head;
           const isExpanded = expandedKey === group.key;
           const attrRows = groupAttribution(group.rows);
           const attr = attributionSummary(attrRows);
           const manualChannel = attrRows.find((a) => a.manual_channel)?.manual_channel ?? null;
           return (
-            <div key={group.key} className={`rounded-lg border bg-card overflow-hidden ${group.unhandled ? "border-destructive border-2" : "border-border"}`}>
+            <div key={group.key} className={`rounded-lg border bg-card overflow-hidden ${
+              group.unhandled
+                ? "border-destructive border-2"
+                : group.section === "production"
+                  ? (group.rows.some((r) => r.status === ACK_STATUS && isOverdue(r)) ? "border-orange-500 border-2" : "border-amber-300")
+                  : "border-border"
+            }`}>
               {group.unhandled && (
                 <div className="flex items-center justify-between gap-3 bg-destructive/10 px-4 py-2">
                   <span className="text-xs font-semibold text-destructive">
@@ -732,6 +830,36 @@ export default function AdminOrders() {
                   </Button>
                 </div>
               )}
+              {group.section === "production" && (() => {
+                const inProd = group.rows.filter((r) => r.status === ACK_STATUS);
+                const oldest = [...inProd].sort(compareByWaitStart)[0] ?? order;
+                const days = workingDaysSince(waitStartIso(oldest));
+                const late = isOverdue(oldest);
+                const acked = inProd.find((r) => r.acked_at) ?? null;
+                return (
+                  <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2 ${late ? "bg-orange-500/15" : "bg-amber-500/10"}`}>
+                    <span className={`text-xs font-semibold ${late ? "text-orange-700 dark:text-orange-400" : "text-amber-800 dark:text-amber-300"}`}>
+                      {late ? "⚠️ აგვიანებს" : "🛠 წარმოებაში"} — გადახდიდან {days} სამუშაო დღე
+                      {" · "}
+                      {acked?.acked_at
+                        ? `მიიღო ${acked.acked_by_email || "—"}, ${format(new Date(acked.acked_at), "dd.MM HH:mm")}`
+                        : "მიღების დრო არ ჩაწერილა"}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={finishing === group.key}
+                      onClick={async () => {
+                        setFinishing(group.key);
+                        await updateOrderGroup(inProd, "status", DONE_STATUS);
+                        setFinishing(null);
+                      }}
+                    >
+                      {finishing === group.key ? "…" : "მზადაა / გაცემულია"}
+                    </Button>
+                  </div>
+                );
+              })()}
               {/* Summary row */}
               <button
                 onClick={() => setExpandedKey(isExpanded ? null : group.key)}
@@ -782,6 +910,13 @@ export default function AdminOrders() {
               {/* Expanded detail */}
               {isExpanded && (
                 <div className="border-t border-border bg-muted/30 p-4 space-y-4">
+                  {(order.acked_at || order.done_at) && (
+                    <div className="text-xs text-muted-foreground">
+                      {order.acked_at && <>მიიღო: {order.acked_by_email || "—"}, {format(new Date(order.acked_at), "dd.MM.yy HH:mm")}</>}
+                      {order.acked_at && order.done_at && " · "}
+                      {order.done_at && <>დაასრულა: {order.done_by_email || "—"}, {format(new Date(order.done_at), "dd.MM.yy HH:mm")}</>}
+                    </div>
+                  )}
                   {/* Customer info */}
                   <div>
                     <h4 className="text-xs font-semibold text-muted-foreground uppercase mb-2">კლიენტი</h4>
