@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { needsAck, ACK_STATUS } from "@/lib/orderAck";
+import { trimTransparentPng } from "@/lib/trimPrintFile";
 import {
   groupSection,
   workingDaysSince,
@@ -165,6 +166,25 @@ async function downloadImage(url: string, filename: string) {
     a.download = filename;
     a.click();
     URL.revokeObjectURL(a.href);
+  } catch {
+    window.open(url, "_blank");
+  }
+}
+
+// PRINT FILE = CROPPED TO THE ARTWORK (owner 2026-12-09). The stored file is
+// the whole placement zone (e.g. 4000×4000 with the design in one patch);
+// the download is cut to the design's own edges at full resolution, so the
+// DTF operator no longer trims it by hand. Falls back to the stored file.
+async function downloadPrintFile(url: string, filename: string) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(String(res.status));
+    const blob = await trimTransparentPng(await res.blob());
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   } catch {
     window.open(url, "_blank");
   }
@@ -1104,7 +1124,7 @@ export default function AdminOrders() {
                               })()}
                               {(unit.transparent_image_url || unit.back_transparent_image_url) && (
                                 <div className="mt-3 pt-3 border-t border-border">
-                                  <p className="text-xs text-muted-foreground mb-1.5">პრინტ ფაილი (placement zone-ით cropped)</p>
+                                  <p className="text-xs text-muted-foreground mb-1.5">პრინტ ფაილი — გადმოწერისას ნახატის კიდეებზე მოიჭრება</p>
                                   <div className="flex gap-4 flex-wrap">
                                     {unit.transparent_image_url && (
                                       <div className="space-y-1.5">
@@ -1113,7 +1133,7 @@ export default function AdminOrders() {
                                           <img src={transformedDisplayUrl(unit.transparent_image_url, { width: VIEW_W })} alt="წინა პრინტი" className="w-full h-full object-contain" loading="lazy" />
                                         </div>
                                         <Button size="sm" variant="outline" className="w-full h-7 text-xs gap-1"
-                                          onClick={() => downloadImage(unit.transparent_image_url!, `order-${unit.id}-print-front.png`)}>
+                                          onClick={() => downloadPrintFile(unit.transparent_image_url!, `order-${unit.id}-print-front.png`)}>
                                           <Download className="h-3 w-3" /> პრინტ ფაილი
                                         </Button>
                                       </div>
@@ -1125,7 +1145,7 @@ export default function AdminOrders() {
                                           <img src={transformedDisplayUrl(unit.back_transparent_image_url, { width: VIEW_W })} alt="უკანა პრინტი" className="w-full h-full object-contain" loading="lazy" />
                                         </div>
                                         <Button size="sm" variant="outline" className="w-full h-7 text-xs gap-1"
-                                          onClick={() => downloadImage(unit.back_transparent_image_url!, `order-${unit.id}-print-back.png`)}>
+                                          onClick={() => downloadPrintFile(unit.back_transparent_image_url!, `order-${unit.id}-print-back.png`)}>
                                           <Download className="h-3 w-3" /> პრინტ ფაილი
                                         </Button>
                                       </div>
