@@ -5,10 +5,12 @@ import { Helmet } from "react-helmet-async";
 import { ArrowLeft } from "lucide-react";
 import SeoHead, { SITE_URL } from "@/components/SeoHead";
 import NotFound from "@/pages/NotFound";
+import ServiceGallery from "@/components/ServiceGallery";
 import type { ServiceLink } from "@/lib/serviceCopy";
 import {
   EN_GEORGIAN_LINK_LABEL,
   EN_HOME_LABEL,
+  EN_LIGHTBOX_LABELS,
   EN_PAGES,
   EN_SERVICES_HEADING,
   enAlternates,
@@ -131,6 +133,7 @@ function EnPageView({ page }: { page: EnPageCopy }) {
             <section key={s.h2} id={s.id} className="space-y-3 scroll-mt-20">
               <h2 className="text-xl font-bold leading-snug text-gray-900 dark:text-white">{s.h2}</h2>
               {s.body !== undefined && <p>{s.body}</p>}
+              {s.gallery && s.gallery.length > 0 && <ServiceGallery images={s.gallery} labels={EN_LIGHTBOX_LABELS} />}
               {s.bullets && s.bullets.length > 0 && (
                 <ul className="list-disc space-y-1 pl-5">
                   {s.bullets.map((b) => (

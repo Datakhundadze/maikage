@@ -21,11 +21,33 @@ interface PortfolioLightboxProps {
   index: number | null;
   onIndexChange: (index: number) => void;
   onClose: () => void;
+  /** Screen-reader labels; Georgian by default (the /en pages pass English). */
+  labels?: PortfolioLightboxLabels;
 }
+
+export interface PortfolioLightboxLabels {
+  title: string;
+  close: string;
+  prev: string;
+  next: string;
+}
+
+const LIGHTBOX_LABELS_KA: PortfolioLightboxLabels = {
+  title: "ნამუშევრის ნახვა",
+  close: "დახურვა",
+  prev: "წინა ნამუშევარი",
+  next: "შემდეგი ნამუშევარი",
+};
 
 const SWIPE_MIN_PX = 50;
 
-export default function PortfolioLightbox({ images, index, onIndexChange, onClose }: PortfolioLightboxProps) {
+export default function PortfolioLightbox({
+  images,
+  index,
+  onIndexChange,
+  onClose,
+  labels = LIGHTBOX_LABELS_KA,
+}: PortfolioLightboxProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   // The tile that opened the viewer. Radix only restores focus to a
@@ -85,11 +107,11 @@ export default function PortfolioLightbox({ images, index, onIndexChange, onClos
           // Clicking the dark backdrop around the photo closes, like the overlay.
           onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
         >
-          <DialogPrimitive.Title className="sr-only">ნამუშევრის ნახვა</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">{labels.title}</DialogPrimitive.Title>
 
           <DialogPrimitive.Close
             ref={closeRef}
-            aria-label="დახურვა"
+            aria-label={labels.close}
             className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#26BB89]"
           >
             <X className="h-6 w-6" />
@@ -121,7 +143,7 @@ export default function PortfolioLightbox({ images, index, onIndexChange, onClos
             <>
               <button
                 type="button"
-                aria-label="წინა ნამუშევარი"
+                aria-label={labels.prev}
                 onClick={() => go(-1)}
                 className="absolute left-2 top-1/2 z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#26BB89] sm:flex"
               >
@@ -129,7 +151,7 @@ export default function PortfolioLightbox({ images, index, onIndexChange, onClos
               </button>
               <button
                 type="button"
-                aria-label="შემდეგი ნამუშევარი"
+                aria-label={labels.next}
                 onClick={() => go(1)}
                 className="absolute right-2 top-1/2 z-10 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#26BB89] sm:flex"
               >
@@ -139,7 +161,7 @@ export default function PortfolioLightbox({ images, index, onIndexChange, onClos
               <div className="absolute bottom-4 left-0 right-0 z-10 flex justify-center gap-6 sm:hidden">
                 <button
                   type="button"
-                  aria-label="წინა ნამუშევარი"
+                  aria-label={labels.prev}
                   onClick={() => go(-1)}
                   className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white"
                 >
@@ -147,7 +169,7 @@ export default function PortfolioLightbox({ images, index, onIndexChange, onClos
                 </button>
                 <button
                   type="button"
-                  aria-label="შემდეგი ნამუშევარი"
+                  aria-label={labels.next}
                   onClick={() => go(1)}
                   className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white"
                 >

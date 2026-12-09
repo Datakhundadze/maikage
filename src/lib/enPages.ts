@@ -29,6 +29,7 @@ import { fromPrice } from "@/lib/landingPrice";
 import { LEAD_TIME_EN } from "@/lib/leadTime";
 import { buildBreadcrumbList, SITE_URL } from "@/lib/seoSchemas";
 import type { ServiceBullet, ServiceImage, ServiceLink, ServiceSection } from "@/lib/serviceCopy";
+import { CORPORATE_GIFTS_GALLERY, DTF_WORK_GALLERY } from "@/lib/serviceCopy";
 
 export interface EnPageCopy {
   /** "" for the hub, else the segment after /en/. */
@@ -57,6 +58,40 @@ export const EN_SERVICES_HEADING = "Our services in English";
 export const EN_GEORGIAN_LINK_LABEL = "ქართულად";
 /** The link from a Georgian page to its English twin. */
 export const EN_SWITCH_LABEL = "English";
+/** Screen-reader labels of the photo viewer on English pages (components/PortfolioLightbox). */
+export const EN_LIGHTBOX_LABELS = { title: "Photo viewer", close: "Close", prev: "Previous photo", next: "Next photo" } as const;
+
+// ── Real-work photo galleries ───────────────────────────────────────────────
+//
+// The Georgian pages' galleries (lib/serviceCopy.ts — same files, same order,
+// same size), with English alt texts. Alt texts never name a client.
+
+function withEnglishAlts(gallery: readonly ServiceImage[], alts: readonly string[]): ServiceImage[] {
+  if (alts.length !== gallery.length) throw new Error("enPages: one English alt per gallery photo");
+  return gallery.map((img, i) => ({ ...img, alt: alts[i] }));
+}
+
+export const EN_DTF_WORK_GALLERY: ServiceImage[] = withEnglishAlts(DTF_WORK_GALLERY, [
+  "Black hoodie with a photo of a white dog and handwritten Georgian lettering on the back — DTF photo print on dark fabric",
+  "White T-shirt with a colourful teddy bear illustration — DTF print with soft colour gradients",
+  "Light blue and navy hoodies with colourful illustrations on the back — a cat with a ball of yarn and a Dalmatian",
+  "Two white T-shirts with a detailed illustration of tower blocks — one black and white, one in colour",
+  "Two black T-shirts with colourful English lettering and daisies — DTF print on a dark T-shirt",
+  "Black T-shirt with large arcs fading from green to blue and a small chest logo — a colour gradient printed with DTF",
+  "Black T-shirt with a colourful illustration of a panda eating popcorn and white English lettering",
+  "Navy T-shirt with a red dog and a green cat illustration on the back",
+]);
+
+export const EN_CORPORATE_GIFTS_GALLERY: ServiceImage[] = withEnglishAlts(CORPORATE_GIFTS_GALLERY, [
+  "Purple hoodies with an organisation's white logo — small on the chest, a large snowflake-like emblem on the back",
+  "A corporate set in one style: white polo, green hoodie and tote bag with an organisation's colourful logo",
+  "Black hoodies with a colourful logo — small on the chest and large on the back, a New Year corporate gift idea",
+  "Blue and navy zip hoodies with a company's colourful logo and lettering on the chest and a flag on the sleeve",
+  "Black and grey polos with a company's white logo — large on the back of the black one, small on the chest of the grey one",
+  "Dark green and blue polos with a company logo on the chest, one also with the employee's name",
+  "Black, white and grey T-shirts with a company's colourful logo — large lettering on the back of the black one, a chest logo on the others",
+  "Black cap with a company's white logo on the front",
+]);
 
 // ── Shared facts ────────────────────────────────────────────────────────────
 
@@ -334,6 +369,11 @@ export const EN_DTF: EnPageCopy = {
       body: "The design is first printed on a special film, then pressed onto the fabric with heat. There is no limit on colours, so photos, colour gradients and fine detail come out well. Colours are bright and the print survives washing.",
     },
     {
+      h2: "DTF printing — our work",
+      body: "Every photo is from a real order: a photo, colourful illustrations, colour gradients and fine detail — on T-shirts and hoodies, on white and dark fabric.",
+      gallery: EN_DTF_WORK_GALLERY,
+    },
+    {
       h2: "When DTF is the right choice",
       bullets: [
         { term: "Photos and colourful designs", text: "no limit on the number of colours." },
@@ -561,6 +601,11 @@ export const EN_CORPORATE: EnPageCopy = {
         { term: "Phone cases", text: "an everyday item with your brand on it." },
         { term: "Vests and raincoats", text: "made to order for staff, volunteers and campaigns." },
       ],
+    },
+    {
+      h2: "Corporate gifts we have made",
+      body: "Every photo is from a real order: hoodies, polos, T-shirts, a cap and a tote bag with a company logo — in one style, on the chest, the back or both.",
+      gallery: EN_CORPORATE_GIFTS_GALLERY,
     },
     {
       h2: "Branding methods",
@@ -1451,6 +1496,8 @@ const PROVIDER_EN = {
 /** JSON-LD: Service (or LocalBusiness on the hub) + FAQPage + BreadcrumbList — live page and static file alike. */
 export function enSchemas(page: EnPageCopy): object[] {
   const url = `${SITE_URL}${page.path}`;
+  // Service.image — the real-work gallery photos, absolute; left out when none.
+  const galleryImages = page.sections.flatMap((s) => s.gallery ?? []);
   const main = page.serviceType
     ? {
         "@context": "https://schema.org",
@@ -1460,6 +1507,7 @@ export function enSchemas(page: EnPageCopy): object[] {
         description: page.seo.description,
         url,
         inLanguage: "en",
+        ...(galleryImages.length > 0 ? { image: galleryImages.map((img) => `${SITE_URL}${img.src}`) } : {}),
         provider: PROVIDER_EN,
         areaServed: [
           { "@type": "Country", name: "Georgia" },

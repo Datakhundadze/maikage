@@ -5,6 +5,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import ServicePage from "@/pages/ServicePage";
+import EnPage from "@/pages/EnPage";
+
+// EnPage switches the app language through useAppState; no provider in tests.
+vi.mock("@/hooks/useAppState", () => ({ useAppState: () => ({ lang: "en", toggleLang: () => {} }) }));
 
 // /korporatiuli-sachukrebi renders CorporateWorkGallery, which reads
 // portfolio_items — no network in tests (an empty result hides the gallery).
@@ -17,6 +21,8 @@ vi.mock("@/integrations/supabase/client", () => ({
 import {
   BACK_PRINT_EXTRAS,
   BASKETBALL_KITS_GALLERY,
+  CORPORATE_GIFTS_GALLERY,
+  DTF_WORK_GALLERY,
   FOOTBALL_KITS_GALLERY,
   ORDERABLE_PRODUCTS,
   MUG_ORDERABLE,
@@ -44,7 +50,7 @@ import {
   SERVICE_PAGE_SLUGS,
   printServiceLinksFor,
 } from "@/lib/serviceRouteSlugs";
-import { CORPORATE_COPY } from "@/lib/corporateCopy";
+import { CORPORATE_COPY, CORPORATE_H1, CORPORATE_SEO } from "@/lib/corporateCopy";
 import { CATALOG_SEO, HOME_SEO } from "@/lib/pageSeo";
 import { DESIGN_TITLE_MAX, designFallbackDescription, designSeoTitle, isPlaceholderDesignName } from "@/lib/designSeo";
 import { buildDesignMetaDescription } from "@/lib/designMetaDescription";
@@ -53,7 +59,7 @@ import { FAQ_DELIVERY_PRICES, FAQ_GROUPS, FAQ_MUG_ORDERABLE, FAQ_PAGE, faqPageSc
 import { LANDING_COPY } from "@/lib/landingCopy";
 import { fromPrice } from "@/lib/landingPrice";
 import { PRICES, calculatePrice, getBackPrintExtras } from "@/lib/pricing";
-import { EN_PAGES, EN_PATH_FOR_KA } from "@/lib/enPages";
+import { EN_CORPORATE_GIFTS_GALLERY, EN_DTF_WORK_GALLERY, EN_PAGES, EN_PATH_FOR_KA, enSchemas } from "@/lib/enPages";
 import { EN_SERVICE_MENU } from "@/lib/enRoutePaths";
 import { LEAD_TIME_KA } from "@/lib/leadTime";
 import { productTypeKa } from "@/lib/i18n";
@@ -1042,8 +1048,9 @@ describe("kit galleries — real finished kits", () => {
     expect(galleryOf(basketball)).toHaveLength(1);
     expect(galleryOf(basketball)[0].gallery).toEqual(BASKETBALL_KITS_GALLERY);
     expect(BASKETBALL_KITS_GALLERY).toHaveLength(1);
-    // No other page has a gallery.
-    for (const p of SERVICE_PAGE_LIST) if (p !== football && p !== basketball) expect(galleryOf(p), p.path).toHaveLength(0);
+    // Besides the DTF and corporate-gift galleries (tested below), no other page has one.
+    const withGallery = new Set(["/fekhburtis-formebi", "/kalatburtis-formebi", "/dtf-bechdva", "/korporatiuli-sachukrebi"]);
+    for (const p of SERVICE_PAGE_LIST) if (!withGallery.has(p.path)) expect(galleryOf(p), p.path).toHaveLength(0);
     // The stock photos at the top stay as they were.
     expect(football.images?.map((i) => i.src)).toEqual([
       "/products/sport/team-kit-black-green.webp",
@@ -1103,7 +1110,7 @@ describe("kit galleries — real finished kits", () => {
       }
       expect(html.match(/data-service-gallery/g)).toHaveLength(1);
     }
-    expect(servicePageHtml(SERVICE_PAGES["dtf-bechdva"], { esc, link, style })).not.toContain("data-service-gallery");
+    expect(servicePageHtml(SERVICE_PAGES["shelkografia"], { esc, link, style })).not.toContain("data-service-gallery");
   });
 
   it("JSON-LD: Service.image lists the gallery photos (absolute); pages without a gallery have no image", () => {
@@ -1112,7 +1119,7 @@ describe("kit galleries — real finished kits", () => {
     const [bs] = serviceSchemas(basketball) as [{ image?: string[] }];
     expect(bs.image).toEqual(["https://maika.ge/portfolio/kits/kalatburtis-forma-tetri-shavi.webp"]);
     for (const p of SERVICE_PAGE_LIST) {
-      if (p === football || p === basketball) continue;
+      if (serviceGalleryImages(p).length > 0) continue;
       expect("image" in (serviceSchemas(p)[0] as object), p.path).toBe(false);
     }
   });
@@ -1589,5 +1596,219 @@ describe("one piece = DTF / FLEX only, in every short text", () => {
     for (const m of text.matchAll(/\d+[–-]?\d*\s*კომპლექტ/g)) expect(m[0]).toBe("10–12 კომპლექტ");
     const en = JSON.stringify(EN_PAGES["/en/t-shirt-printing-single-piece"]);
     expect(en).not.toMatch(/\d+\s*(items|pieces)|discount/i);
+  });
+});
+
+// ── Real-work galleries on /dtf-bechdva and /korporatiuli-sachukrebi (+ EN) ─
+
+describe("DTF and corporate-gift galleries — real orders", () => {
+  const dtf = SERVICE_PAGES["dtf-bechdva"];
+  const corp = SERVICE_PAGES["korporatiuli-sachukrebi"];
+  const enDtf = EN_PAGES["/en/dtf-printing"];
+  const enCorp = EN_PAGES["/en/corporate-merch"];
+  const galleryOf = (p: { sections: ServicePageCopy["sections"] }) => p.sections.filter((s) => s.gallery?.length);
+  const all = [...DTF_WORK_GALLERY, ...CORPORATE_GIFTS_GALLERY];
+  const allEn = [...EN_DTF_WORK_GALLERY, ...EN_CORPORATE_GIFTS_GALLERY];
+  // Clients and brands visible on the photographed items, and the names in
+  // their portfolio_items alt_text.
+  const CLIENT_NAMES =
+    /epam|lexus|ლექსუს|freonall|nemiroff|ნემიროფ|tornike|თორნიკე|caparol|კაპაროლ|skitek|\btek\b|\bally\b|competento|კომპეტენტო|josera|cooner|ენების ლაბ|ენერგეტიკ|სასწავლო ცენტრ|dinamo|დინამო|zagreb|ზაგრებ|ლილუ/i;
+
+  it("DTF: one gallery section right after „რა არის DTF ბეჭდვა“, 8 photos", () => {
+    expect(galleryOf(dtf)).toHaveLength(1);
+    expect(dtf.sections[0].h2).toBe("რა არის DTF ბეჭდვა");
+    expect(dtf.sections[1].h2).toBe("DTF ბეჭდვის ნამუშევრები");
+    expect(dtf.sections[1].gallery).toBe(DTF_WORK_GALLERY);
+    expect(DTF_WORK_GALLERY.map((i) => i.src)).toEqual([
+      "/portfolio/dtf/shavi-hudi-dzaghlis-foto-zurgze.webp",
+      "/portfolio/dtf/tetri-maisuri-datunias-ilustracia.webp",
+      "/portfolio/dtf/hudebi-feradi-ilustraciebit-zurgze.webp",
+      "/portfolio/dtf/tetri-maisurebi-sakhlebis-ilustracia.webp",
+      "/portfolio/dtf/shavi-maisurebi-feradi-tsartsera.webp",
+      "/portfolio/dtf/shavi-maisuri-feris-gadasvla.webp",
+      "/portfolio/dtf/shavi-maisuri-pandas-ilustracia.webp",
+      "/portfolio/dtf/muqi-lurji-maisuri-dzaghli-kata.webp",
+    ]);
+    // A photo print, illustrations and a colour gradient are all shown.
+    expect(DTF_WORK_GALLERY.some((i) => i.alt.includes("ფოტო"))).toBe(true);
+    expect(DTF_WORK_GALLERY.filter((i) => i.alt.includes("ილუსტრაცი")).length).toBeGreaterThanOrEqual(4);
+    expect(DTF_WORK_GALLERY.some((i) => i.alt.includes("გადას"))).toBe(true);
+    // The stock photos at the top stay as they were.
+    expect(dtf.images?.map((i) => i.src)).toEqual(["/showroom/tee-black-front.webp", "/showroom/hoodie-gray-front.webp"]);
+  });
+
+  it("corporate gifts: one gallery section right after the first one, 8 photos, hoodies first", () => {
+    expect(galleryOf(corp)).toHaveLength(1);
+    expect(corp.sections[0].h2).toBe("რა შეიძლება იყოს კორპორატიული საჩუქრები");
+    expect(corp.sections[1].h2).toBe("ჩვენ მიერ დამზადებული კორპორატიული საჩუქრები");
+    expect(corp.sections[1].gallery).toBe(CORPORATE_GIFTS_GALLERY);
+    expect(CORPORATE_GIFTS_GALLERY.map((i) => i.src)).toEqual([
+      "/portfolio/corporate/iisferi-hudebi-logo-mkerdze-zurgze.webp",
+      "/portfolio/corporate/korporatiuli-nakrebi-polo-hudi-chanta.webp",
+      "/portfolio/corporate/shavi-hudebi-logo-mkerdze-zurgze.webp",
+      "/portfolio/corporate/lurji-elviani-hudebi-logo.webp",
+      "/portfolio/corporate/shavi-natsrisferi-poloebi-logo.webp",
+      "/portfolio/corporate/poloebi-logo-tanamshromlis-sakheli.webp",
+      "/portfolio/corporate/maisurebi-sami-feri-logo.webp",
+      "/portfolio/corporate/shavi-kepi-logo.webp",
+    ]);
+    const alts = CORPORATE_GIFTS_GALLERY.map((i) => i.alt);
+    expect(alts[0]).toMatch(/ჰუდ/);
+    expect(alts.filter((a) => /ჰუდ/.test(a)).length).toBeGreaterThanOrEqual(3);
+    for (const item of [/პოლო/, /მაისურ/, /კეპ/, /ჩანთ/]) expect(alts.some((a) => item.test(a)), String(item)).toBe(true);
+    // The intro, H1, title and the top photos are unchanged.
+    expect(corp.h1).toBe("კორპორატიული საჩუქრები ლოგოთი");
+    expect(corp.seo.title).toBe("კორპორატიული საჩუქრები და ბრენდირება ლოგოთი | maika.ge");
+  });
+
+  it("files: WebP 960×1200 in public/portfolio/{dtf,corporate}/, small", () => {
+    let total = 0;
+    for (const img of all) {
+      expect(img.src).toMatch(/^\/portfolio\/(dtf|corporate)\/[a-z0-9-]+\.webp$/);
+      const buf = readFileSync(path.join(ROOT, "public", img.src));
+      total += buf.length;
+      expect(buf.length, img.src).toBeLessThan(300 * 1024);
+      expect(webpSize(buf), img.src).toEqual({ width: 960, height: 1200 });
+      expect({ width: img.width, height: img.height }).toEqual({ width: 960, height: 1200 });
+    }
+    expect(new Set(all.map((i) => i.src)).size).toBe(16);
+    expect(total).toBeLessThan(2.5 * 1024 * 1024);
+  });
+
+  it("Georgian alt texts: unique, specific, no client names, no price, owner's wording", () => {
+    expect(new Set(all.map((i) => i.alt)).size).toBe(all.length);
+    for (const { alt } of all) {
+      expect(alt.trim().length, alt).toBeGreaterThan(30);
+      expect(alt).toMatch(/[ა-ჰ]/);
+      expect(alt).toMatch(/მაისურ|ჰუდ|პოლო|კეპ/);
+      expect(alt).not.toMatch(CLIENT_NAMES);
+      expect(alt).not.toMatch(/[Ѐ-ӿ]/);
+      for (const w of alt.match(/[A-Za-z][A-Za-z0-9]*/g) ?? []) expect(["DTF"], `"${w}" in: ${alt}`).toContain(w);
+      expect(alt).not.toMatch(/₾|ლარ/);
+      expect(containsPrice(alt)).toBe(false);
+      expect(alt).not.toContain("ტანსაცმელზე");
+      expect(alt).not.toContain("ნარეცხი");
+    }
+    for (const p of [dtf, corp]) {
+      for (const s of galleryOf(p)) {
+        const text = `${s.h2} ${s.body}`;
+        expect(text).not.toMatch(CLIENT_NAMES);
+        expect(text).not.toMatch(/₾|ლარ|ტანსაცმელზე|ნარეცხი/);
+      }
+    }
+  });
+
+  it("EN twins: same photos in the same place, English alts", () => {
+    expect(EN_DTF_WORK_GALLERY.map((i) => i.src)).toEqual(DTF_WORK_GALLERY.map((i) => i.src));
+    expect(EN_CORPORATE_GIFTS_GALLERY.map((i) => i.src)).toEqual(CORPORATE_GIFTS_GALLERY.map((i) => i.src));
+    expect(enDtf.sections[0].h2).toBe("What is DTF printing");
+    expect(enDtf.sections[1].gallery).toBe(EN_DTF_WORK_GALLERY);
+    expect(enCorp.sections[0].h2).toBe("What we brand");
+    expect(enCorp.sections[1].gallery).toBe(EN_CORPORATE_GIFTS_GALLERY);
+    for (const p of Object.values(EN_PAGES)) {
+      if (p === enDtf || p === enCorp) continue;
+      expect(galleryOf(p), p.path).toHaveLength(0);
+    }
+    expect(new Set(allEn.map((i) => i.alt)).size).toBe(allEn.length);
+    for (const { alt } of allEn) {
+      expect(alt.length, alt).toBeGreaterThan(30);
+      expect(alt).not.toMatch(/[ა-ჰ]/);
+      expect(alt).not.toMatch(CLIENT_NAMES);
+      expect(alt).toMatch(/T-shirt|hoodie|polo|cap/i);
+    }
+  });
+
+  it("static HTML (KA and EN): the gallery's <img> tags", () => {
+    for (const p of [dtf, corp, enDtf, enCorp]) {
+      const html = servicePageHtml(p, { esc, link, style });
+      const imgs = p.sections.flatMap((s) => s.gallery ?? []);
+      expect(imgs).toHaveLength(8);
+      for (const img of imgs) {
+        expect(html).toContain(
+          `<li><img src="${img.src}" alt="${esc(img.alt)}" width="960" height="1200" loading="lazy" decoding="async" style="">`,
+        );
+      }
+      expect(html.match(/data-service-gallery/g)).toHaveLength(1);
+    }
+  });
+
+  it("JSON-LD: Service.image lists the 8 photos (absolute), KA and EN", () => {
+    const [ds] = serviceSchemas(dtf) as [{ image?: string[] }];
+    expect(ds.image).toEqual(DTF_WORK_GALLERY.map((i) => `https://maika.ge${i.src}`));
+    const [cs] = serviceSchemas(corp) as [{ image?: string[] }];
+    expect(cs.image).toEqual(CORPORATE_GIFTS_GALLERY.map((i) => `https://maika.ge${i.src}`));
+    const [eds] = enSchemas(enDtf) as [{ image?: string[] }];
+    expect(eds.image).toEqual(DTF_WORK_GALLERY.map((i) => `https://maika.ge${i.src}`));
+    const [ecs] = enSchemas(enCorp) as [{ image?: string[] }];
+    expect(ecs.image).toEqual(CORPORATE_GIFTS_GALLERY.map((i) => `https://maika.ge${i.src}`));
+    // Other English service pages keep their schema without an image (the hub's LocalBusiness is not a Service).
+    for (const p of Object.values(EN_PAGES)) {
+      if (p === enDtf || p === enCorp || !p.serviceType) continue;
+      expect("image" in (enSchemas(p)[0] as object), p.path).toBe(false);
+    }
+  });
+
+  it("live (KA): both pages render the 8 photos lazily; a tap opens the viewer", async () => {
+    for (const [p, gallery, h2] of [
+      [dtf, DTF_WORK_GALLERY, "DTF ბეჭდვის ნამუშევრები"],
+      [corp, CORPORATE_GIFTS_GALLERY, "ჩვენ მიერ დამზადებული კორპორატიული საჩუქრები"],
+    ] as const) {
+      const { unmount } = render(
+        <HelmetProvider>
+          <MemoryRouter initialEntries={[p.path]}>
+            <ServicePage slug={p.slug} />
+          </MemoryRouter>
+        </HelmetProvider>,
+      );
+      expect(screen.getByRole("heading", { level: 2, name: h2 })).toBeInTheDocument();
+      for (const img of gallery) {
+        const el = screen.getByAltText(img.alt);
+        expect(el).toHaveAttribute("src", img.src);
+        expect(el).toHaveAttribute("loading", "lazy");
+        expect(el).toHaveAttribute("width", "960");
+      }
+      fireEvent.click(screen.getByRole("button", { name: gallery[1].alt }));
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog).toHaveTextContent(`2 / ${gallery.length}`);
+      expect(screen.getByRole("button", { name: "დახურვა" })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("live (EN): the gallery renders with English viewer labels", async () => {
+    render(
+      <HelmetProvider>
+        <MemoryRouter initialEntries={[enCorp.path]}>
+          <EnPage path={enCorp.path} />
+        </MemoryRouter>
+      </HelmetProvider>,
+    );
+    for (const img of EN_CORPORATE_GIFTS_GALLERY) expect(screen.getByAltText(img.alt)).toHaveAttribute("src", img.src);
+    fireEvent.click(screen.getByRole("button", { name: EN_CORPORATE_GIFTS_GALLERY[0].alt }));
+    await screen.findByRole("dialog");
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Next photo" }).length).toBeGreaterThan(0);
+  });
+});
+
+// ── /corporate ↔ /korporatiuli-sachukrebi: body links, titles unchanged ─────
+
+describe("corporate cannibalisation: cross-links in the body", () => {
+  it("/corporate links to /korporatiuli-sachukrebi with „კორპორატიული საჩუქრები“ in a text section (live data and static HTML)", () => {
+    const links = CORPORATE_COPY.sections.map((s) => s.link).filter(Boolean);
+    expect(links).toContainEqual({ href: "/korporatiuli-sachukrebi", label: "კორპორატიული საჩუქრები" });
+    // No services block passed: the link is in the page's own text sections.
+    const html = corporatePage({ CORPORATE_SEO: { title: "", description: "" }, CORPORATE_COPY, CORPORATE_SCHEMAS: [] }, { esc, link, style }, "").rootHtml;
+    expect(html).toContain('<a href="/korporatiuli-sachukrebi">კორპორატიული საჩუქრები</a>');
+    // Its own title and H1 still target „მაისურების ბრენდირება“, not the gifts phrase.
+    expect(CORPORATE_H1).toBe("მაისურების ბრენდირება კომპანიის ლოგოთი");
+    expect(CORPORATE_SEO.title).toBe("მაისურების ბრენდირება ლოგოთი — ჰუდები, საჩუქრები | Maika.ge");
+  });
+
+  it("/korporatiuli-sachukrebi links to /corporate with „მაისურების ბრენდირება ლოგოთი“ in a section body", () => {
+    const corp = SERVICE_PAGES["korporatiuli-sachukrebi"];
+    const sectionLinks = corp.sections.flatMap((s) => s.links ?? []);
+    expect(sectionLinks).toContainEqual({ href: "/corporate", label: "მაისურების ბრენდირება ლოგოთი" });
+    expect(servicePageHtml(corp, { esc, link, style })).toContain('<a href="/corporate">მაისურების ბრენდირება ლოგოთი</a>');
   });
 });
