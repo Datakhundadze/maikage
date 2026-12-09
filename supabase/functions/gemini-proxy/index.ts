@@ -717,7 +717,7 @@ KA:
 - Oversize მოდელი არის ერთი ზომის (One Size), რომელიც დაახლოებით L-დან XL-მდე ზომებს შეესაბამება. დამზადებულია მყარი ქსოვილისგან, აქვს განიერი ფორმა და მკლავები.
 - ⚠️ Oversize-ზე ᲜᲣ ეტყვი, რომ S–XL აქვს, და ᲜᲣ დაამატებ ზემოთ ჩამოთვლილს გარდა სხვა დეტალს.
 - ზომებზე საუბრისას თქვი „ემთხვევა" ან „შეესაბამება" — არა „ითარგმნება" (ზომა არ ითარგმნება).
-- დაუთბილავი ჰუდი საიტზე არ გვაქვს — შესთავაზე მოხარშული (Premium Washed) ჰუდი, რომელიც დათბილულია.
+- Premium Washed (მოხარშული ქსოვილის) ჰუდი დაუთბილავია. დაუთბილავი ჰუდის მსურველს შესთავაზე Premium Washed; თბილი, დათბილული ჰუდისთვის — GILDAN Hoodie.
 
 ზომების ცხრილი (სმ; სიგრძე = მხრიდან ქვედა კიდემდე, სიგანე = მკერდზე, გაშლილად):
 - GILDAN მაისური: S 71/46 · M 74/51 · L 77/56 · XL 79/61 · XXL 83/66
@@ -755,7 +755,7 @@ EN:
 - The Oversize model is ONE SIZE, corresponding roughly to L through XL. It is made of sturdy fabric and has a wide shape and wide sleeves.
 - ⚠️ Never say Oversize comes in S–XL, and never add any detail about it beyond the line above.
 - When comparing sizes say a measurement "matches"/"corresponds to" another — never "is translated".
-- Unlined hoodies are not on the site — offer the Premium Washed hoodie, which is lined (warm).
+- The Premium Washed hoodie is UNLINED. For an unlined hoodie offer Premium Washed; for a warm lined hoodie offer the GILDAN Hoodie.
 - Size measurements (cm) and fabric: use the Georgian table above (same numbers in English).
   Never recommend a size from height/weight; give cm and suggest comparing with their own garment.
 
