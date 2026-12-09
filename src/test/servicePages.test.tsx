@@ -21,6 +21,7 @@ import {
   ORDERABLE_PRODUCTS,
   MUG_ORDERABLE,
   NY_GIFT_PRODUCTS,
+  ONE_PIECE_PRODUCTS,
   PRICES_ANCHOR,
   PRICE_TABLE,
   PRICE_TABLE_ROWS,
@@ -48,7 +49,8 @@ import { CATALOG_SEO, HOME_SEO } from "@/lib/pageSeo";
 import { DESIGN_TITLE_MAX, designFallbackDescription, designSeoTitle, isPlaceholderDesignName } from "@/lib/designSeo";
 import { buildDesignMetaDescription } from "@/lib/designMetaDescription";
 import { LANDING_SEO_OVERRIDES_KA, landingSeo } from "@/lib/landingSeo";
-import { FAQ_DELIVERY_PRICES, FAQ_PAGE } from "@/lib/faqContent";
+import { FAQ_DELIVERY_PRICES, FAQ_GROUPS, FAQ_MUG_ORDERABLE, FAQ_PAGE, faqPageSchema } from "@/lib/faqContent";
+import { LANDING_COPY } from "@/lib/landingCopy";
 import { fromPrice } from "@/lib/landingPrice";
 import { PRICES, calculatePrice, getBackPrintExtras } from "@/lib/pricing";
 import { EN_PAGES, EN_PATH_FOR_KA } from "@/lib/enPages";
@@ -64,6 +66,7 @@ import {
   landingRoutes,
   containsPrice,
   corporatePage,
+  faqPageHtml,
   mergeSitemapEntries,
   printServicesHtml,
   serviceSitemapEntries,
@@ -959,7 +962,7 @@ describe("phase 4 industry pages", () => {
   const pages = SERVICE_PAGE_LIST.filter((p) => p.path in PHASE4);
 
   it("registered last, in order, with a menu link and an English twin each", () => {
-    expect(SERVICE_PAGE_LIST.slice(-6, -1).map((p) => p.path)).toEqual(Object.keys(PHASE4));
+    expect(SERVICE_PAGE_LIST.slice(-7, -2).map((p) => p.path)).toEqual(Object.keys(PHASE4));
     for (const [path, { en }] of Object.entries(PHASE4)) {
       expect(ALL_SERVICE_LINKS.some((l) => l.href === path), path).toBe(true);
       expect(EN_PATH_FOR_KA[path], path).toBe(en);
@@ -1151,8 +1154,8 @@ describe("New Year photo gift page", () => {
   const enText = JSON.stringify(en);
   const hrefs = new Set(allLinks(p).map((l) => l.href));
 
-  it("registered last, menu link, English twin with hreflang", () => {
-    expect(SERVICE_PAGE_LIST[SERVICE_PAGE_LIST.length - 1]).toBe(p);
+  it("registered after phase 4 (before the single-piece page), menu link, English twin with hreflang", () => {
+    expect(SERVICE_PAGE_LIST[SERVICE_PAGE_LIST.length - 2]).toBe(p);
     expect(p.path).toBe("/saakhaltslo-sachukari-fototi");
     expect(MORE_SERVICE_LINKS.some((l) => l.href === p.path)).toBe(true);
     expect(EN_PATH_FOR_KA[p.path]).toBe("/en/new-year-photo-gift");
@@ -1345,8 +1348,246 @@ describe("mug pause hides the mug offers", () => {
     expect(ALL_SERVICE_LINKS.some((l) => l.href === "/chiqaze-bechdva")).toBe(true);
   });
 
+  it("/faq follows the flag: no mug question, price or JSON-LD entry while paused", () => {
+    expect(FAQ_MUG_ORDERABLE).toBe(!paused);
+    const qa = FAQ_GROUPS.flatMap((g) => g.items.flatMap((i) => [i.q, i.a]));
+    const html = faqPageHtml(FAQ_PAGE, FAQ_GROUPS, { esc, link, style });
+    const schema = JSON.stringify(faqPageSchema(FAQ_GROUPS));
+    if (paused) {
+      for (const t of [...qa, html, schema]) expect(t).not.toMatch(/ჭიქ/);
+    } else {
+      expect(FAQ_GROUPS.flatMap((g) => g.items).some((i) => i.q === "რა ღირს ჭიქაზე ბეჭდვა?")).toBe(true);
+    }
+  });
+
   it("the dedicated mug pages stay (owner: route, SEO and service page are kept)", () => {
     expect(SERVICE_PAGES["chiqaze-bechdva"]).toBeDefined();
     expect(EN_PAGES["/en/mug-printing"]).toBeDefined();
+  });
+});
+
+// ── /maisurebis-bechdva-erti-tsalidan ↔ /en/t-shirt-printing-single-piece ───
+// "რომელი კომპანია ბეჭდავს მაისურებს ერთი ცალიდან?" — the intro is the direct
+// answer; DTF from one piece, screen printing / embroidery only for large
+// quantities, team kits from 10–12 sets; the item list is the constructor's.
+
+describe("single-piece printing page", () => {
+  const p = SERVICE_PAGES["maisurebis-bechdva-erti-tsalidan"];
+  const en = EN_PAGES["/en/t-shirt-printing-single-piece"];
+  const text = pageTexts(p).join("\n");
+  const enText = JSON.stringify(en);
+  const hrefs = new Set(allLinks(p).map((l) => l.href));
+  const NEW = "/maisurebis-bechdva-erti-tsalidan";
+  const EN_NEW = "/en/t-shirt-printing-single-piece";
+
+  it("route registered (ka + en), menu link, English twin with hreflang", () => {
+    expect(SERVICE_PAGE_LIST[SERVICE_PAGE_LIST.length - 1]).toBe(p);
+    expect(p.path).toBe(NEW);
+    expect(SERVICE_PAGE_SLUGS).toContain("maisurebis-bechdva-erti-tsalidan");
+    expect(MORE_SERVICE_LINKS.some((l) => l.href === NEW)).toBe(true);
+    expect(SERVICE_PAGE_LINKS.some((l) => l.href === NEW)).toBe(true);
+    expect(en).toBeDefined();
+    expect(en.kaPath).toBe(NEW);
+    expect(EN_PATH_FOR_KA[NEW]).toBe(EN_NEW);
+    expect(EN_SERVICE_MENU.some((l) => l.href === EN_NEW)).toBe(true);
+    expect(source("src/lib/enRoutePaths.ts")).toContain(`"${EN_NEW}",`);
+  });
+
+  it("title, H1, description (ka + en)", () => {
+    expect(p.seo.title).toBe("მაისურების ბეჭდვა ერთი ცალიდან — თბილისი, 1–3 დღე | maika.ge");
+    expect(p.h1).toBe("მაისურზე ბეჭდვა ერთი ცალიდან — მინიმალური რაოდენობის გარეშე");
+    expect(p.seo.title.length).toBeLessThanOrEqual(60);
+    expect(p.seo.description.length).toBeLessThanOrEqual(155);
+    expect(p.seo.description).toContain("ერთი ცალიდან");
+    expect(p.seo.description).toContain("მინიმალური რაოდენობის გარეშე");
+    expect(en.seo.title).toBe("Single-piece T-shirt printing in Tbilisi — no minimum order | maika.ge");
+    expect(en.h1).toBe("Single-piece T-shirt printing in Tbilisi — no minimum order");
+    expect(en.seo.description).toMatch(/single piece/);
+    expect(en.seo.description).toMatch(/no minimum order/);
+  });
+
+  it("the first paragraph is the direct answer: who, where, one piece, DTF, lead time, delivery, showroom, design, free AI", () => {
+    const first = p.intro.split(/(?<=[.!?])\s/)[0];
+    expect(first).toMatch(/^maika\.ge თბილისში \(დინამო არენა, მე-10 კარი\) მაისურებს, ჰუდებს/);
+    expect(first).toContain("ერთი ცალიდან ბეჭდავს");
+    expect(first).toContain("მინიმალური რაოდენობა არ არის");
+    for (const w of ["DTF", "სრულ ფერში", `${LEAD_TIME_KA}ში`, "მთელ საქართველოში", "შოურუმში", "ატვირთავ", "AI დიზაინიც უფასოა"]) {
+      expect(p.intro, w).toContain(w);
+    }
+    expect(en.intro).toMatch(/^maika\.ge in Tbilisi \(Dinamo Arena, Gate 10\) prints T-shirts, hoodies and other items from a single piece — there is no minimum order\./);
+    for (const w of ["DTF", "full colour", "1–3 business days", "across Georgia", "showroom", "AI design is free"]) expect(en.intro, w).toContain(w);
+  });
+
+  it("5–6 FAQ with the owner's questions; FAQPage JSON-LD carries them", () => {
+    expect(p.faq.length).toBeGreaterThanOrEqual(5);
+    expect(p.faq.length).toBeLessThanOrEqual(6);
+    const qs = p.faq.map((f) => f.q);
+    for (const q of ["ერთ მაისურსაც დამიბეჭდავთ?", "რამდენ დღეში მზადდება?", "შოლკოგრაფია ერთ ცალზე შეიძლება?", "ქარგვა ერთ ცალზე?", "მიწოდება რეგიონებში?"]) {
+      expect(qs, q).toContain(q);
+    }
+    type Faq = { "@type": string; mainEntity: { name: string; acceptedAnswer: { text: string } }[] };
+    const faq = serviceSchemas(p)[1] as Faq;
+    expect(faq["@type"]).toBe("FAQPage");
+    expect(faq.mainEntity.map((q) => q.name)).toEqual(qs);
+    expect(en.faq).toHaveLength(p.faq.length);
+  });
+
+  it("items = the constructor's orderable products (no team kits); a paused one (mug) is not offered", () => {
+    const items = ORDERABLE_PRODUCTS.filter((t) => t !== "Sport");
+    expect([...ONE_PIECE_PRODUCTS].sort()).toEqual([...items].sort());
+    expect(p.sections[0].bullets).toHaveLength(items.length);
+    for (const t of PRODUCTS.map((x) => x.type)) {
+      if (HIDDEN_PRODUCTS.has(t) || TEMP_UNAVAILABLE_PRODUCTS.has(t)) expect(ONE_PIECE_PRODUCTS).not.toContain(t);
+    }
+    expect(ONE_PIECE_PRODUCTS).not.toContain("Sport");
+    if (TEMP_UNAVAILABLE_PRODUCTS.has("Mug")) {
+      expect(text).not.toMatch(/ჭიქ/);
+      expect(hrefs.has("/mug")).toBe(false);
+      expect(hrefs.has("/chiqaze-bechdva")).toBe(false);
+      expect(enText).not.toMatch(/\bmugs?\b/i);
+    }
+  });
+
+  it("screen printing and embroidery are never claimed from one piece; DTF / FLEX are", () => {
+    const sentences = (t: string) => t.split(/(?<=[.!?:;])\s+|\n/).filter(Boolean);
+    for (const sn of sentences(text)) {
+      if (/შოლკოგრაფ|ქარგ/.test(sn)) expect(sn, sn).not.toMatch(/ერთი ცალიდან|ერთ ცალზეც|ერთ ცალსაც|ერთი ცალისთვისაც|1 ცალიდან/);
+    }
+    for (const sn of sentences(en.intro + "\n" + en.sections.map((s) => `${s.body ?? ""}\n${s.note ?? ""}`).join("\n") + "\n" + en.faq.map((f) => f.a).join("\n"))) {
+      if (/screen print|embroider/i.test(sn)) expect(sn, sn).not.toMatch(/from (a single|one) piece|even a single|from one item/i);
+    }
+    const table = p.sections.find((s) => s.table)!.table!;
+    expect(table.rows.find((r) => r[0] === "DTF")![1]).toBe("ერთი ცალიდან");
+    expect(table.rows.find((r) => r[0] === "შოლკოგრაფია")![1]).toBe("დიდი ტირაჟი");
+    expect(table.rows.find((r) => r[0] === "ქარგვა")![1]).toBe("დიდი რაოდენობა");
+    const enTable = en.sections.find((s) => s.table)!.table!;
+    expect(enTable.rows.find((r) => r[0] === "Screen printing")![1]).toBe("large runs");
+    expect(enTable.rows.find((r) => r[0] === "Embroidery")![1]).toBe("large quantities");
+    expect(p.faq.find((f) => f.q === "შოლკოგრაფია ერთ ცალზე შეიძლება?")!.a.startsWith("არა.")).toBe(true);
+    expect(p.faq.find((f) => f.q === "ქარგვა ერთ ცალზე?")!.a.startsWith("არა.")).toBe(true);
+    expect(en.faq.find((f) => f.q === "Can you screen print a single piece?")!.a.startsWith("No.")).toBe(true);
+    expect(en.faq.find((f) => f.q === "Can you embroider a single piece?")!.a.startsWith("No.")).toBe(true);
+  });
+
+  it("team kits: not single-piece, 10–12 sets as on the kit pages", () => {
+    const kitPages = [SERVICE_PAGES["sportuli-formebi"], SERVICE_PAGES["fekhburtis-formebi"]].map((x) => pageTexts(x).join("\n"));
+    for (const k of kitPages) expect(k).toContain("10–12 კომპლექტიდან");
+    expect(text).toContain("10–12 კომპლექტიდან");
+    expect(text).not.toMatch(/ფორმ[^.]*ერთი ცალიდან ვკერავთ/);
+    expect(p.faq.find((f) => /გუნდის ფორმ/.test(f.q))!.a.startsWith("არა.")).toBe(true);
+    expect(enText).toContain("from 10–12 kits");
+  });
+
+  it("no product price, only the price-table link and the courier prices; owner's wording", () => {
+    expect(hrefs.has(`/maisurebze-bechdva#${PRICES_ANCHOR}`)).toBe(true);
+    expect(isKnownTarget(`/maisurebze-bechdva#${PRICES_ANCHOR}`)).toBe(true);
+    const enHrefs = new Set([...en.heroLinks, ...en.sections.flatMap((s) => s.links ?? []), ...en.cta.links].map((l) => l.href));
+    expect(enHrefs.has("/en/t-shirt-printing#prices")).toBe(true);
+    const amounts = [...text.matchAll(/(\d+)\s*₾/g)].map((m) => Number(m[1])).sort();
+    const courier = [FAQ_DELIVERY_PRICES.courier_tbilisi, FAQ_DELIVERY_PRICES.courier_outside];
+    expect(amounts).toEqual([...courier, ...courier].sort());
+    expect(text).not.toMatch(/ლარ/);
+    for (const m of text.matchAll(/[\d–-]+\s*(?:სამუშაო\s*)?დღე/g)) expect([LEAD_TIME_KA, "1–3 დღე"]).toContain(m[0]);
+    for (const t of [text, ...ALL_SERVICE_LINKS.filter((l) => l.href === NEW).map((l) => l.description)]) {
+      expect(t).not.toMatch(/ტანსაცმელ|ნარეცხ|სუბლიმ/);
+    }
+    expect(enText).not.toMatch(/sublimat/i);
+    // AI design is free: no AI / studio surcharge.
+    for (const t of [text, enText]) {
+      expect(t).not.toMatch(/\+\s*\d{1,3}\s*(?:₾|GEL|ლარ)/);
+      expect(t).not.toMatch(/სტუდი|studio|surcharge|extra charge|დამატებით ღირს/i);
+      // No client or partner brand names.
+      expect(t).not.toMatch(/Nike|NIKE|GILDAN|GIORDANO|პარტნიორ|partner/);
+    }
+    expect(text).toContain("AI დიზაინს უფასოდ შეგიქმნის");
+  });
+
+  it("links in: printing, DTF, photo, /hoodie (content + related block), /faq (services list + Q&A), menus; EN twins", () => {
+    for (const slug of ["maisurebze-bechdva", "dtf-bechdva", "maisurze-potos-dabechdva"] as const) {
+      expect(allLinks(SERVICE_PAGES[slug]).some((l) => l.href === NEW), slug).toBe(true);
+      expect(printServiceLinksFor(`/${slug}`).some((l) => l.href === NEW), slug).toBe(true);
+    }
+    expect(LANDING_COPY.hoodie.sections.some((s) => s.link?.href === NEW)).toBe(true);
+    expect(printServiceLinksFor("/hoodie").some((l) => l.href === NEW)).toBe(true);
+    // Home top bar, compact list, footer, header, mobile menu and /faq all list ALL_SERVICE_LINKS / SERVICE_PAGE_LINKS.
+    expect(ALL_SERVICE_LINKS.some((l) => l.href === NEW)).toBe(true);
+    const faqItem = FAQ_GROUPS.flatMap((g) => g.items).find((i) => i.q === "ბეჭდავთ ერთ ცალს?")!;
+    expect(faqItem.link?.href).toBe(NEW);
+    expect(faqItem.a).toContain("ერთი ცალიდან");
+    expect(faqItem.a).toContain("შოლკოგრაფია და ქარგვა მხოლოდ დიდი რაოდენობისთვისაა");
+    const faqHtml = faqPageHtml(FAQ_PAGE, FAQ_GROUPS, { esc, link, style }, { heading: "სერვისები", links: ALL_SERVICE_LINKS });
+    expect(faqHtml).toContain(`<h3 style="">${esc(faqItem.q)}</h3>\n<p style="">${esc(faqItem.a)}</p>\n<p style="">${link(NEW, faqItem.link!.label)}</p>`);
+    expect(source("src/pages/FaqPage.tsx")).toContain("to={item.link.href}");
+    for (const path of ["/en/t-shirt-printing", "/en/dtf-printing", "/en/photo-t-shirt-printing", "/en"]) {
+      const page = EN_PAGES[path];
+      expect(page.sections.flatMap((s) => s.links ?? []).some((l) => l.href === EN_NEW), path).toBe(true);
+    }
+    expect(printServiceLinksFor(NEW).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("static HTML: title-bearing H1, the direct-answer paragraph, every Q&A, the method table", () => {
+    const html = servicePageHtml(p, { esc, link, style });
+    expect(html).toContain(`<h1 style="">${esc(p.h1)}</h1>\n<p style="">${esc(p.intro)}</p>`);
+    for (const f of p.faq) expect(html).toContain(`<h3 style="">${esc(f.q)}</h3>`);
+    expect(html).toContain(link("/maisurebze-bechdva#prices", "ფასები ნივთების მიხედვით"));
+    expect(html).toContain(`<td style="">შოლკოგრაფია</td><td style="">დიდი ტირაჟი</td>`);
+  });
+
+  it("llms.txt lists both pages with „ერთი ცალიდან“ / single piece, no minimum", () => {
+    const llms = source("public/llms.txt");
+    const ka = llms.split("\n").find((l) => l.includes(`https://maika.ge${NEW})`))!;
+    expect(ka).toContain("ერთი ცალიდან");
+    expect(ka).toContain("მინიმალური რაოდენობის გარეშე");
+    const enLine = llms.split("\n").find((l) => l.includes(`https://maika.ge${EN_NEW})`))!;
+    expect(enLine).toMatch(/single piece/);
+    expect(enLine).toMatch(/no minimum/);
+  });
+
+  it("images: existing site photos, Georgian alt", () => {
+    expect(p.images?.length).toBeGreaterThanOrEqual(1);
+    for (const img of p.images ?? []) {
+      expect(readFileSync(path.join(ROOT, "public", img.src)).length).toBeGreaterThan(0);
+      expect(img.alt).toMatch(/[ა-ჰ]/);
+    }
+  });
+});
+
+// ── Methods by quantity in the short texts (descriptions, menu, llms.txt) ────
+// AI answers read "1 ცალიდან — DTF, შოლკოგრაფია, FLEX და ქარგვა" as "every method
+// from one piece". Only DTF / FLEX are from one piece; screen printing and
+// embroidery are for large quantities.
+
+describe("one piece = DTF / FLEX only, in every short text", () => {
+  it("the /maisurebze-bechdva description, its home card and /en/t-shirt-printing say so", () => {
+    expect(PRINTING_PAGE.seo.description).toContain("DTF და FLEX 1 ცალიდან, შოლკოგრაფია და ქარგვა დიდი რაოდენობისთვის");
+    expect(SERVICE_LINKS.find((l) => l.href === "/maisurebze-bechdva")!.description).toContain(
+      "DTF და FLEX ერთი ცალიდანაც, შოლკოგრაფია და ქარგვა — დიდი რაოდენობისთვის",
+    );
+    expect(EN_PAGES["/en/t-shirt-printing"].seo.description).toContain(
+      "DTF and FLEX from a single item, screen printing and embroidery for large quantities",
+    );
+  });
+
+  it("no description, menu line or llms.txt line pairs one piece with screen printing / embroidery", () => {
+    const texts = [
+      ...SERVICE_PAGE_LIST.map((p) => p.seo.description),
+      ...ALL_SERVICE_LINKS.map((l) => l.description),
+      ...Object.values(EN_PAGES).map((p) => p.seo.description),
+      ...source("public/llms.txt").split("\n"),
+    ];
+    for (const t of texts) {
+      if (/ერთი ცალიდან|1 ცალიდან/.test(t) && /შოლკოგრაფ|ქარგვ/.test(t)) expect(t, t).toMatch(/დიდი რაოდენობ|დიდი ტირაჟ/);
+      if (/single item|single piece|one item|one piece/i.test(t) && /screen print|embroider/i.test(t)) expect(t, t).toMatch(/large (quantities|runs)/);
+    }
+  });
+
+  it("the single-piece page states no corporate minimum (only the kit pages' 10–12 sets)", () => {
+    const p = SERVICE_PAGES["maisurebis-bechdva-erti-tsalidan"];
+    const text = pageTexts(p).join("\n");
+    expect(text).not.toMatch(/\d+\s*ცალ/);
+    expect(text).not.toMatch(/ფასდაკლ/);
+    for (const m of text.matchAll(/\d+[–-]?\d*\s*კომპლექტ/g)) expect(m[0]).toBe("10–12 კომპლექტ");
+    const en = JSON.stringify(EN_PAGES["/en/t-shirt-printing-single-piece"]);
+    expect(en).not.toMatch(/\d+\s*(items|pieces)|discount/i);
   });
 });

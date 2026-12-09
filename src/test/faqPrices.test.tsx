@@ -15,6 +15,7 @@ import {
   FAQ_PRODUCT_KEYS,
   FAQ_TSHIRT_BRANDS,
   FAQ_CATALOG_PROMO_SENTENCE,
+  FAQ_MUG_ORDERABLE,
   type FaqBrand,
 } from "@/lib/faqContent";
 
@@ -110,7 +111,8 @@ describe("hoodie answer", () => {
 describe("single-price products", () => {
   const cases: [string, string][] = [
     ["რა ღირს ქეისზე ბეჭდვა?", FAQ_PRODUCT_KEYS.phoneCase],
-    ["რა ღირს ჭიქაზე ბეჭდვა?", FAQ_PRODUCT_KEYS.mug],
+    // The mug question is on /faq only while mugs are on sale (catalog pause flag).
+    ...(FAQ_MUG_ORDERABLE ? ([["რა ღირს ჭიქაზე ბეჭდვა?", FAQ_PRODUCT_KEYS.mug]] as [string, string][]) : []),
     ["რა ღირს ნაჭრის ჩანთაზე ბეჭდვა?", FAQ_PRODUCT_KEYS.tote],
     ["რა ღირს კეპზე ბეჭდვა?", FAQ_PRODUCT_KEYS.cap],
     ["რა ღირს წინსაფარზე ბეჭდვა?", FAQ_PRODUCT_KEYS.apron],
@@ -181,7 +183,8 @@ describe("live /faq renders every Q&A from FAQ_GROUPS", () => {
     expect(triggers.map((t) => t.textContent)).toEqual(ALL.map((i) => i.q));
     for (const t of triggers) fireEvent.click(t);
     const answers = [...container.querySelectorAll('[role="region"]')].map((r) => r.textContent);
-    expect(answers).toEqual(ALL.map((i) => i.a));
+    // An item with a link shows it under the answer (FaqItem.link).
+    expect(answers).toEqual(ALL.map((i) => i.a + (i.link?.label ?? "")));
     expect(container.textContent).not.toContain("undefined");
   });
 });

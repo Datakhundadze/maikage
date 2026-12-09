@@ -59,6 +59,14 @@ export default function FaqPage() {
                     </AccordionTrigger>
                     <AccordionContent className="text-gray-600 dark:text-white/60 leading-relaxed text-sm">
                       {item.a}
+                      {item.link && (
+                        <Link
+                          to={item.link.href}
+                          className="mt-2 block font-medium text-gray-900 dark:text-white underline underline-offset-2 hover:text-amber-500"
+                        >
+                          {item.link.label}
+                        </Link>
+                      )}
                     </AccordionContent>
                   </AccordionItem>
                 ))}

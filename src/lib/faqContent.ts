@@ -12,6 +12,7 @@
 import { PRICES } from "@/lib/pricing";
 import { BAG_FEE } from "@/lib/fees";
 import { CATALOG_PROMO, isCatalogPromoActive } from "@/lib/catalogPromo";
+import { TEMP_UNAVAILABLE_PRODUCTS } from "@/lib/catalog";
 
 /** The page's head and intro — FaqPage's SeoHead, <h1> and lead paragraph. */
 export const FAQ_PAGE = {
@@ -25,6 +26,11 @@ export const FAQ_PAGE = {
 export interface FaqItem {
   q: string;
   a: string;
+  /**
+   * Optional internal link shown under the answer on /faq (live + static).
+   * Not part of the FAQPage JSON-LD (the answer text stays the same there).
+   */
+  link?: { href: string; label: string };
 }
 
 export interface FaqGroup {
@@ -81,6 +87,13 @@ export const FAQ_DELIVERY_PRICES = {
   courier_outside: 12,
 } as const;
 
+/**
+ * Mugs on sale? While "Mug" is in catalog.ts TEMP_UNAVAILABLE_PRODUCTS (the
+ * shop has no mugs) /faq leaves the mug question out — live page, static page
+ * and FAQPage JSON-LD alike. It comes back on its own when the flag is removed.
+ */
+export const FAQ_MUG_ORDERABLE: boolean = !TEMP_UNAVAILABLE_PRODUCTS.has("Mug");
+
 /** "35₾" — the FAQ's price format (no space). */
 export const gel = (amount: number): string => `${amount}₾`;
 
@@ -126,10 +139,14 @@ export const FAQ_GROUPS: FaqGroup[] = [
         q: "რა ღირს ქეისზე ბეჭდვა?",
         a: `${frontPrice(FAQ_PRODUCT_KEYS.phoneCase)} სასურველი პრინტით.`,
       },
-      {
-        q: "რა ღირს ჭიქაზე ბეჭდვა?",
-        a: `${frontPrice(FAQ_PRODUCT_KEYS.mug)} სასურველი პრინტით.`,
-      },
+      ...(FAQ_MUG_ORDERABLE
+        ? [
+            {
+              q: "რა ღირს ჭიქაზე ბეჭდვა?",
+              a: `${frontPrice(FAQ_PRODUCT_KEYS.mug)} სასურველი პრინტით.`,
+            },
+          ]
+        : []),
       {
         q: "რა ღირს ნაჭრის ჩანთაზე ბეჭდვა?",
         a: `${frontPrice(FAQ_PRODUCT_KEYS.tote)} სასურველი პრინტით.`,
@@ -149,6 +166,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
       {
         q: "ფასდაკლება გაქვთ დიდი რაოდენობით შეკვეთაზე?",
         a: "დიახ, 10 ცალიდან ზემოთ ვრცელდება ფასდაკლება. ზუსტი ფასი დამოკიდებულია შეკვეთის დეტალებზე — დაგვიკავშირდით და შემოგთავაზებთ ინდივიდუალურ ფასს.",
+      },
+      {
+        q: "ბეჭდავთ ერთ ცალს?",
+        a: "დიახ. მაისურს, ჰუდს და სხვა ნივთებს DTF ბეჭდვით ერთი ცალიდან ვბეჭდავთ, მინიმალური რაოდენობის გარეშე. შოლკოგრაფია და ქარგვა მხოლოდ დიდი რაოდენობისთვისაა.",
+        link: { href: "/maisurebis-bechdva-erti-tsalidan", label: "მაისურების ბეჭდვა ერთი ცალიდან" },
       },
     ],
   },

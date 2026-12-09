@@ -653,7 +653,11 @@ export function faqPageHtml(page, groups, { esc, link, style }, services) {
       [
         `<section>`,
         `<h2 style="${style.h2}">${esc(g.heading)}</h2>`,
-        ...g.items.map((item) => `<h3 style="${style.h3}">${esc(item.q)}</h3>\n<p style="${style.p}">${esc(item.a)}</p>`),
+        ...g.items.map(
+          (item) =>
+            `<h3 style="${style.h3}">${esc(item.q)}</h3>\n<p style="${style.p}">${esc(item.a)}</p>` +
+            (item.link ? `\n<p style="${style.p}">${link(item.link.href, item.link.label)}</p>` : ""),
+        ),
         `</section>`,
       ].join("\n"),
     ),

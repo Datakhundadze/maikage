@@ -19,6 +19,7 @@ export const EN_ROUTE_PATHS = [
   "/en/ai-t-shirt-design",
   "/en/name-and-number-printing",
   "/en/new-year-photo-gift",
+  "/en/t-shirt-printing-single-piece",
 ] as const;
 
 /**
@@ -44,4 +45,5 @@ export const EN_SERVICE_MENU: readonly { href: string; label: string }[] = [
   { href: "/en/ai-t-shirt-design", label: "AI T-shirt design" },
   { href: "/en/name-and-number-printing", label: "Name & number printing" },
   { href: "/en/new-year-photo-gift", label: "New Year photo gift" },
+  { href: "/en/t-shirt-printing-single-piece", label: "Single-piece T-shirt printing" },
 ];

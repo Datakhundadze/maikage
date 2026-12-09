@@ -28,6 +28,7 @@ export const SERVICE_PAGE_SLUGS = [
   "ai-dizaini",
   "gvari-da-nomeri",
   "saakhaltslo-sachukari-fototi",
+  "maisurebis-bechdva-erti-tsalidan",
 ] as const;
 
 export type ServicePageSlug = (typeof SERVICE_PAGE_SLUGS)[number];
@@ -53,6 +54,7 @@ export const SERVICE_PAGE_NAMES: Readonly<Record<ServicePageSlug, string>> = {
   "ai-dizaini": "AI დიზაინი მაისურზე",
   "gvari-da-nomeri": "მაისურზე გვარის და ნომრის დაბეჭდვა",
   "saakhaltslo-sachukari-fototi": "საახალწლო საჩუქარი ფოტოთი",
+  "maisurebis-bechdva-erti-tsalidan": "მაისურების ბეჭდვა ერთი ცალიდან",
 };
 
 /** One link per service page (the home footer). */
@@ -85,7 +87,7 @@ export const SERVICE_LINKS: readonly ServiceNavLink[] = [
   {
     href: "/maisurebze-bechdva",
     label: "მაისურებზე ბეჭდვა",
-    description: `შენი ფოტოთი, ლოგოთი ან წარწერით, ერთი ცალიდანაც — DTF, შოლკოგრაფია, FLEX და ქარგვა. მზადდება ${LEAD_TIME_KA}ში.`,
+    description: `შენი ფოტოთი, ლოგოთი ან წარწერით: DTF და FLEX ერთი ცალიდანაც, შოლკოგრაფია და ქარგვა — დიდი რაოდენობისთვის. მზადდება ${LEAD_TIME_KA}ში.`,
   },
   {
     href: "/hoodie",
@@ -196,6 +198,11 @@ export const MORE_SERVICE_LINKS: readonly ServiceNavLink[] = [
     label: "საახალწლო საჩუქარი ფოტოთი",
     description: `მაისური, ჰუდი, ქეისი ან ჩანთა შენი ფოტოთი, წარწერით ან AI დიზაინით — ერთი ცალიდან, მზადდება ${LEAD_TIME_KA}ში.`,
   },
+  {
+    href: "/maisurebis-bechdva-erti-tsalidan",
+    label: "მაისურების ბეჭდვა ერთი ცალიდან",
+    description: `ერთი მაისური, ჰუდი ან სხვა ნივთი შენი დიზაინით — მინიმალური რაოდენობის გარეშე, DTF ბეჭდვით, მზადდება ${LEAD_TIME_KA}ში.`,
+  },
 ];
 
 /**
@@ -223,11 +230,11 @@ const DEFAULT_PRINT_SERVICES = [
   "/korporatiuli-sachukrebi",
 ];
 const PRINT_SERVICES_BY_PATH: Readonly<Record<string, readonly string[]>> = {
-  "/maisurebze-bechdva": ["/dtf-bechdva", "/shelkografia", "/logos-kargva", "/maisurze-potos-dabechdva", "/hoodie", "/maisurebi-kartuli-tsartserebit", "/corporate", "/sportuli-formebi"],
+  "/maisurebze-bechdva": ["/dtf-bechdva", "/shelkografia", "/logos-kargva", "/maisurebis-bechdva-erti-tsalidan", "/maisurze-potos-dabechdva", "/hoodie", "/maisurebi-kartuli-tsartserebit", "/corporate"],
   "/sportuli-formebi": ["/fekhburtis-formebi", "/kalatburtis-formebi", "/gvari-da-nomeri", "/maisurebze-bechdva", "/dtf-bechdva", "/corporate", "/logos-kargva"],
   "/fekhburtis-formebi": ["/sportuli-formebi", "/kalatburtis-formebi", "/gvari-da-nomeri", "/dtf-bechdva", "/maisurebze-bechdva", "/corporate", "/logos-kargva"],
   "/kalatburtis-formebi": ["/sportuli-formebi", "/fekhburtis-formebi", "/gvari-da-nomeri", "/dtf-bechdva", "/maisurebze-bechdva", "/corporate"],
-  "/dtf-bechdva": ["/maisurebze-bechdva", "/maisurze-potos-dabechdva", "/shelkografia", "/logos-kargva", "/hoodie", "/maisurebi-kartuli-tsartserebit", "/chiqaze-bechdva", "/corporate"],
+  "/dtf-bechdva": ["/maisurebze-bechdva", "/maisurebis-bechdva-erti-tsalidan", "/maisurze-potos-dabechdva", "/shelkografia", "/logos-kargva", "/hoodie", "/maisurebi-kartuli-tsartserebit", "/chiqaze-bechdva"],
   "/shelkografia": ["/maisurebze-bechdva", "/dtf-bechdva", "/logos-kargva", "/corporate", "/korporatiuli-sachukrebi", "/natsris-chantebi", "/zhiletebi-da-satsvimrebi", "/sportuli-formebi"],
   "/logos-kargva": ["/maisurebze-bechdva", "/shelkografia", "/dtf-bechdva", "/corporate", "/korporatiuli-sachukrebi", "/zhiletebi-da-satsvimrebi", "/hoodie"],
   "/chiqaze-bechdva": ["/maisurze-potos-dabechdva", "/korporatiuli-sachukrebi", "/telefonis-qeisebi", "/natsris-chantebi", "/maisurebze-bechdva", "/maisurebi-kartuli-tsartserebit", "/dtf-bechdva", "/corporate"],
@@ -238,12 +245,13 @@ const PRINT_SERVICES_BY_PATH: Readonly<Record<string, readonly string[]>> = {
   "/natsris-chantebi": ["/korporatiuli-sachukrebi", "/ghonisdziebis-maisurebi", "/dtf-bechdva", "/shelkografia", "/corporate", "/telefonis-qeisebi", "/chiqaze-bechdva", "/maisurebze-bechdva"],
   "/zhiletebi-da-satsvimrebi": ["/corporate", "/korporatiuli-sachukrebi", "/ghonisdziebis-maisurebi", "/restornis-da-kafes-forma", "/logos-kargva", "/shelkografia", "/dtf-bechdva", "/sportuli-formebi"],
   "/restornis-da-kafes-forma": ["/corporate", "/korporatiuli-sachukrebi", "/logos-kargva", "/dtf-bechdva", "/shelkografia", "/chiqaze-bechdva", "/natsris-chantebi", "/ghonisdziebis-maisurebi"],
-  "/maisurze-potos-dabechdva": ["/maisurebze-bechdva", "/saakhaltslo-sachukari-fototi", "/ai-dizaini", "/dtf-bechdva", "/chiqaze-bechdva", "/telefonis-qeisebi", "/hoodie", "/maisurebi-kartuli-tsartserebit"],
+  "/maisurze-potos-dabechdva": ["/maisurebze-bechdva", "/maisurebis-bechdva-erti-tsalidan", "/saakhaltslo-sachukari-fototi", "/ai-dizaini", "/dtf-bechdva", "/chiqaze-bechdva", "/telefonis-qeisebi", "/hoodie"],
   "/gvari-da-nomeri": ["/fekhburtis-formebi", "/sportuli-formebi", "/kalatburtis-formebi", "/dtf-bechdva", "/maisurebze-bechdva", "/corporate"],
   "/saakhaltslo-sachukari-fototi": ["/maisurze-potos-dabechdva", "/ai-dizaini", "/maisurebi-kartuli-tsartserebit", "/hoodie", "/telefonis-qeisebi", "/natsris-chantebi", "/korporatiuli-sachukrebi", "/maisurebze-bechdva"],
+  "/maisurebis-bechdva-erti-tsalidan": ["/maisurebze-bechdva", "/dtf-bechdva", "/maisurze-potos-dabechdva", "/ai-dizaini", "/hoodie", "/gvari-da-nomeri", "/shelkografia", "/logos-kargva"],
   "/ai-dizaini": ["/maisurze-potos-dabechdva", "/saakhaltslo-sachukari-fototi", "/maisurebze-bechdva", "/hoodie", "/dtf-bechdva", "/chiqaze-bechdva", "/telefonis-qeisebi", "/maisurebi-kartuli-tsartserebit"],
   "/ghonisdziebis-maisurebi": ["/corporate", "/shelkografia", "/dtf-bechdva", "/natsris-chantebi", "/zhiletebi-da-satsvimrebi", "/korporatiuli-sachukrebi", "/restornis-da-kafes-forma", "/maisurebze-bechdva"],
-  "/hoodie": ["/maisurebze-bechdva", "/ai-dizaini", "/dtf-bechdva", "/maisurebi-kartuli-tsartserebit", "/logos-kargva", "/corporate", "/korporatiuli-sachukrebi", "/sportuli-formebi"],
+  "/hoodie": ["/maisurebze-bechdva", "/maisurebis-bechdva-erti-tsalidan", "/ai-dizaini", "/dtf-bechdva", "/maisurebi-kartuli-tsartserebit", "/logos-kargva", "/corporate", "/korporatiuli-sachukrebi"],
 };
 
 /**
