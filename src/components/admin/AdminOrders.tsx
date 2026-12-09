@@ -341,7 +341,7 @@ export default function AdminOrders() {
   // UNHANDLED PAID ORDERS FIRST (see src/lib/orderAck.ts). The order number
   // (#n) is taken from the chronological position, so pinning does not renumber.
   //
-  // THEN EVERYTHING IN PRODUCTION, OLDEST WAIT FIRST (src/lib/orderProduction.ts,
+  // THEN EVERYTHING IN PRODUCTION, NEWEST FIRST (src/lib/orderProduction.ts,
   // 2026-12-09). After „მივიღე" an order used to sink into the chronological
   // list among finished ones and could be forgotten for days. It now stays in
   // its own block until someone presses „მზადაა / გაცემულია"; past
@@ -352,11 +352,12 @@ export default function AdminOrders() {
       const section: OrderSection = groupSection(g.rows);
       return { ...g, number: groups.length - i, section, unhandled: section === "unhandled" };
     });
-    const pinned = numbered.filter((g) => g.section === "unhandled").reverse(); // oldest waiting first
+    // Newest first in every block (owner 9.12: „ახლები ზემოთ").
+    const pinned = numbered.filter((g) => g.section === "unhandled");
     const earliest = (rows: Order[]) => [...rows].sort(compareByWaitStart)[0];
     const production = numbered
       .filter((g) => g.section === "production")
-      .sort((a, b) => compareByWaitStart(earliest(a.rows), earliest(b.rows)));
+      .sort((a, b) => compareByWaitStart(earliest(b.rows), earliest(a.rows)));
     const rest = numbered.filter((g) => g.section === "rest");
     return { pinned, production, rest };
   }, [groups]);
@@ -798,7 +799,7 @@ export default function AdminOrders() {
                       <span className="ml-2 text-destructive">· {overdueCount} აგვიანებს ({OVERDUE_WORKING_DAYS} სამუშაო დღეზე მეტია)</span>
                     )}
                   </h3>
-                  <span className="text-xs text-muted-foreground">ძველი ზემოთ · დამზადების შემდეგ დააჭირეთ „მზადაა / გაცემულია“</span>
+                  <span className="text-xs text-muted-foreground">ახალი ზემოთ · დამზადების შემდეგ დააჭირეთ „მზადაა / გაცემულია“</span>
                 </div>
               );
             }
