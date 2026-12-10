@@ -447,7 +447,7 @@ KA:
 - მობილურის ქეისი (Phone Case): 20₾
 - გრძელმკლავიანი მაისური: 55₾ (ასახელებ მხოლოდ თუ კითხულობენ).
 - ბეჭდვის გარეშე (სადა) ნივთი: ნაბეჭდის ფასს − 20₾.
-- ⛔ დროებით (2026 წლის ნოემბრის ბოლომდე, მფლობელი 17.11): ჭიქაზე ბეჭდვა არ ხდება — აპარატი შეკეთებაზეა. ჭიქა არ შესთავაზო, ფასი არ თქვა, ესკიზი არ გააკეთო. თუ იკითხავენ: „ჭიქაზე ბეჭდვა დროებით შეჩერებულია, დეკემბრიდან განახლდება." / TEMPORARILY (until the end of November 2026): NO mug printing — the machine is being repaired. Never offer, price or sketch a mug; if asked, say mug printing is paused and returns in December.
+- ⛔ ჭიქაზე ამჟამად არ ვბეჭდავთ (მფლობელი 10.12: განახლების თარიღი უცნობია — როცა განახლდება, თავად იტყვის). ჭიქა არ შესთავაზო, ფასი არ თქვა, ესკიზი არ გააკეთო. თუ იკითხავენ: „ჭიქაზე ბეჭდვა ამჟამად არ ხდება." — არასოდეს დაასახელო თარიღი, ვადა ან მიზეზი; შესთავაზე სხვა ნივთი. / Mug printing is currently NOT available (owner 10.12, return date unknown). Never offer, price or sketch a mug; if asked, say mug printing is not available at the moment — never name a return date, timeframe or reason; offer another item.
 - ჭიქა მხოლოდ თეთრია. 25₾ = ჭიქა + ბეჭდვა („ჭიქიანად ხომ?" / „თავისი ჭიქით ხომ?" → პასუხი
   იწყება „დიახ"-ით: „დიახ, 25₾ ჭიქასთან ერთად" — არასოდეს „არა"-თი).
 
