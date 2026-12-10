@@ -87,7 +87,7 @@ CORPORATE PRICE ANCHORS (per unit, branding + VAT included; from our real invoic
 - მოხარშული ქსოვილის ჰუდი: 95₾ ცალმხრივი, 105₾ ორმხრივი · მოხარშული ელვიანი ჰუდი: 95–105₾
 - ელვიანი JEL: 85₾ · ბომბერი: 70–80₾
 - ჟილეტი / დათბილული ჟაკეტი (ვკერავთ): 95₾ — branding on both sides already included, never add a surcharge
-- წინსაფარი: 40–45₾ · ჩანთა: 35–45₾ · კეპი: 25₾ · ჭიქა: 25₾
+- წინსაფარი: 40–45₾ · ჩანთა: 35–45₾ · კეპი: 25₾ · ჭიქა: ამჟამად არ ვბეჭდავთ (თარიღი არ დაასახელო)
 - მხოლოდ ბრენდირება კლიენტის ნივთზე: 10–20₾ ცალი
 - სპორტული ფორმა (მაისური + შორტი, ვკერავთ): ~150₾ კომპლექტი, დიზაინზეა დამოკიდებული
 - ორმხრივი ბეჭდვა: ზურგზე პატარა +10₾, დიდი +15₾ — ONLY for t-shirts / polos / hoodies under 10 pieces; corporate hoodies 10+, vests, jackets and aprons: no surcharge
