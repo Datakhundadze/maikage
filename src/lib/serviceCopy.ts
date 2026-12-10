@@ -833,6 +833,50 @@ export const BASKETBALL_KITS_PAGE: ServicePageCopy = {
   serviceType: "კალათბურთის ფორმების შეკერვა",
 };
 
+// ── Real-work DTF photos (public/portfolio/dtf/) ────────────────────────────
+//
+// Same mechanism as the kit photos above (ServiceSection.gallery, 960×1200
+// 4:5 WebP, EXIF stripped): colourful, detailed prints from real orders —
+// a photo, illustrations, colour gradients — from portfolio_items. Alt texts
+// describe what is visible and never name the client or the brand on the item.
+
+const dtfPhoto = (file: string, alt: string): ServiceImage => ({ src: `/portfolio/dtf/${file}.webp`, alt, ...KIT_PHOTO });
+
+export const DTF_WORK_GALLERY: ServiceImage[] = [
+  dtfPhoto(
+    "shavi-hudi-dzaghlis-foto-zurgze",
+    "შავი ჰუდი ზურგზე თეთრი ძაღლის ფოტოთი და ქართული ხელნაწერი წარწერით — ფოტოს DTF ბეჭდვა მუქ ქსოვილზე",
+  ),
+  dtfPhoto(
+    "tetri-maisuri-datunias-ilustracia",
+    "თეთრი მაისური ფერადი დათუნიას ილუსტრაციით — DTF ბეჭდვა ფერის რბილი გადასვლებით",
+  ),
+  dtfPhoto(
+    "hudebi-feradi-ilustraciebit-zurgze",
+    "ცისფერი და მუქი ლურჯი ჰუდები ზურგზე ფერადი ილუსტრაციებით — კატა ძაფის გორგლით და დალმატინელი ძაღლი",
+  ),
+  dtfPhoto(
+    "tetri-maisurebi-sakhlebis-ilustracia",
+    "ორი თეთრი მაისური მრავალსართულიანი სახლების დეტალური ილუსტრაციით — ერთი შავ-თეთრი, მეორე ფერადი",
+  ),
+  dtfPhoto(
+    "shavi-maisurebi-feradi-tsartsera",
+    "ორი შავი მაისური ფერადი ინგლისური წარწერით და გვირილებით — DTF ბეჭდვა მუქ მაისურზე",
+  ),
+  dtfPhoto(
+    "shavi-maisuri-feris-gadasvla",
+    "შავი მაისური მწვანიდან ლურჯამდე გადასული დიდი რკალებით და პატარა ლოგოთი მკერდზე — ფერის გადასვლა DTF ბეჭდვით",
+  ),
+  dtfPhoto(
+    "shavi-maisuri-pandas-ilustracia",
+    "შავი მაისური პოპკორნიანი პანდას ფერადი ილუსტრაციით და თეთრი ინგლისური წარწერით",
+  ),
+  dtfPhoto(
+    "muqi-lurji-maisuri-dzaghli-kata",
+    "მუქი ლურჯი მაისური ზურგზე წითელი ძაღლისა და მწვანე კატის ილუსტრაციით",
+  ),
+];
+
 // ── /dtf-bechdva ────────────────────────────────────────────────────────────
 
 export const DTF_PAGE: ServicePageCopy = {
@@ -854,6 +898,11 @@ export const DTF_PAGE: ServicePageCopy = {
     {
       h2: "რა არის DTF ბეჭდვა",
       body: "DTF-ის დროს დიზაინი ჯერ სპეციალურ ფირზე იბეჭდება, ფერების ქვეშ თეთრი ფენით, შემდეგ კი სითბოთი და წნევით ქსოვილზე გადადის. თეთრი ფენის წყალობით ფერი მუქ ქსოვილზეც ნათელი რჩება. ფერების რაოდენობა შეზღუდული არ არის, ამიტომ კარგად გადმოდის ფოტო, ფერის გადასვლა და წვრილი დეტალები.",
+    },
+    {
+      h2: "DTF ბეჭდვის ნამუშევრები",
+      body: "ყველა ფოტო ჩვენი რეალური შეკვეთიდანაა: ფოტო, ფერადი ილუსტრაცია, ფერის გადასვლა და წვრილი დეტალები — მაისურებზე და ჰუდებზე, თეთრ და მუქ ქსოვილზე.",
+      gallery: DTF_WORK_GALLERY,
     },
     {
       h2: "რატომ ჯობია ერთი ცალისა და მცირე რაოდენობისთვის",
@@ -1252,6 +1301,52 @@ export const MUG_PAGE: ServicePageCopy = {
   serviceType: "ჭიქაზე ბეჭდვა",
 };
 
+// ── Real-work corporate photos (public/portfolio/corporate/) ────────────────
+//
+// Same mechanism as the kit photos (960×1200 4:5 WebP, EXIF stripped): real
+// branded orders — hoodies first (the top New Year gift), then a kit, polos,
+// T-shirts and a cap. None of them is in the "ჩვენი კორპორატიული ნამუშევრები"
+// gallery lower on the page (lib/corporateWork.ts picks from portfolio_items at
+// runtime). Alt texts never name the client company.
+
+const corporatePhoto = (file: string, alt: string): ServiceImage => ({
+  src: `/portfolio/corporate/${file}.webp`,
+  alt,
+  ...KIT_PHOTO,
+});
+
+export const CORPORATE_GIFTS_GALLERY: ServiceImage[] = [
+  corporatePhoto(
+    "iisferi-hudebi-logo-mkerdze-zurgze",
+    "იისფერი ჰუდები ორგანიზაციის თეთრი ლოგოთი — პატარა მკერდზე, დიდი ფიფქისებრი ემბლემით ზურგზე",
+  ),
+  corporatePhoto(
+    "korporatiuli-nakrebi-polo-hudi-chanta",
+    "კორპორატიული ნაკრები ერთ სტილში: თეთრი პოლო, მწვანე ჰუდი და ნაჭრის ჩანთა ორგანიზაციის ფერადი ლოგოთი",
+  ),
+  corporatePhoto(
+    "shavi-hudebi-logo-mkerdze-zurgze",
+    "შავი ჰუდები ფერადი ლოგოთი — პატარა მკერდზე და დიდი ზურგზე, საახალწლო კორპორატიული საჩუქრის იდეა",
+  ),
+  corporatePhoto(
+    "lurji-elviani-hudebi-logo",
+    "ლურჯი და მუქი ლურჯი ელვიანი ჰუდები კომპანიის ფერადი ლოგოთი და წარწერით მკერდზე, დროშით სახელოზე",
+  ),
+  corporatePhoto(
+    "shavi-natsrisferi-poloebi-logo",
+    "შავი და ნაცრისფერი პოლოები კომპანიის თეთრი ლოგოთი — შავზე დიდი ლოგო ზურგზე, ნაცრისფერზე პატარა მკერდზე",
+  ),
+  corporatePhoto(
+    "poloebi-logo-tanamshromlis-sakheli",
+    "მუქი მწვანე და ლურჯი პოლოები კომპანიის ლოგოთი მკერდზე, ერთზე თანამშრომლის სახელიც",
+  ),
+  corporatePhoto(
+    "maisurebi-sami-feri-logo",
+    "შავი, თეთრი და ნაცრისფერი მაისურები კომპანიის ფერადი ლოგოთი — შავზე დიდი წარწერა ზურგზე, დანარჩენზე ლოგო მკერდზე",
+  ),
+  corporatePhoto("shavi-kepi-logo", "შავი კეპი კომპანიის თეთრი ლოგოთი წინა მხარეს"),
+];
+
 // ── /korporatiuli-sachukrebi ────────────────────────────────────────────────
 
 export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
@@ -1294,12 +1389,17 @@ export const CORPORATE_GIFTS_PAGE: ServicePageCopy = {
       ],
     },
     {
+      h2: "ჩვენ მიერ დამზადებული კორპორატიული საჩუქრები",
+      body: "ყველა ფოტო ჩვენი რეალური შეკვეთიდანაა: ჰუდები, პოლოები, მაისურები, კეპი და ნაჭრის ჩანთა კომპანიის ლოგოთი — ერთ სტილში, მკერდზე, ზურგზე ან ორივე მხარეს.",
+      gallery: CORPORATE_GIFTS_GALLERY,
+    },
+    {
       h2: "ჰუდი და მაისური — საჩუქარი, რომელსაც ატარებენ",
       body: "ჰუდს და მაისურს თანამშრომელი თუ კლიენტი ყოველდღე იცვამს, ამიტომ კომპანიის ლოგო ოფისის გარეთაც ჩანს. ვამზადებთ ერთ სტილში, თითოეულის ზომით: ლოგო მკერდზე, ზურგზე ან ორივე მხარეს, ბეჭდვით ან ქარგვით. ზამთარში თბილი ჰუდი განსაკუთრებით პრაქტიკული საჩუქარია, მაისური და პოლო კი — ღონისძიებისა და გუნდისთვის.",
       links: [
         { href: "/hoodie", label: "ჰუდები" },
         { href: "/t-shirt", label: "მაისურები" },
-        { href: "/corporate", label: "მაისურების ბრენდირება" },
+        { href: "/corporate", label: "მაისურების ბრენდირება ლოგოთი" },
       ],
     },
     {

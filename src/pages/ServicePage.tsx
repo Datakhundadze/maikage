@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ArrowLeft } from "lucide-react";
@@ -6,12 +6,11 @@ import SeoHead, { SITE_URL } from "@/components/SeoHead";
 import NotFound from "@/pages/NotFound";
 import PrintServicesLinks from "@/components/PrintServicesLinks";
 import CorporateWorkGallery from "@/components/CorporateWorkGallery";
-import PortfolioLightbox from "@/components/PortfolioLightbox";
+import ServiceGallery from "@/components/ServiceGallery";
 import { CORPORATE_WORK_PATHS } from "@/lib/corporateWork";
 import {
   SERVICE_PAGES,
   serviceSchemas,
-  type ServiceImage,
   type ServiceLink,
   type ServicePageCopy,
 } from "@/lib/serviceCopy";
@@ -55,42 +54,6 @@ function LinkRow({ links }: { links: ServiceLink[] }) {
         <AnyLink key={l.href + l.label} link={l} />
       ))}
     </p>
-  );
-}
-
-/**
- * A section's real-work photos (ServiceSection.gallery): 4:5 tiles, 2 across
- * on a phone, 4 from md up; a tap opens the /portfolio viewer on that photo.
- * The prerender (scripts/lib/seo.mjs serviceGalleryHtml) writes the same
- * <img> tags — src, alt, width, height — without the buttons.
- */
-function ServiceGallery({ images }: { images: ServiceImage[] }) {
-  const [open, setOpen] = useState<number | null>(null);
-  return (
-    <>
-      <ul className={`grid gap-3 ${images.length >= 4 ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2"}`}>
-        {images.map((img, i) => (
-          <li key={img.src}>
-            <button
-              type="button"
-              onClick={() => setOpen(i)}
-              className="group block w-full overflow-hidden rounded-xl bg-gray-100 dark:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-            >
-              <img
-                src={img.src}
-                alt={img.alt}
-                width={img.width}
-                height={img.height}
-                loading="lazy"
-                decoding="async"
-                className="block w-full h-auto aspect-[4/5] object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-              />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <PortfolioLightbox images={images} index={open} onIndexChange={setOpen} onClose={() => setOpen(null)} />
-    </>
   );
 }
 
