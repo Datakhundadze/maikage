@@ -326,6 +326,16 @@ html.maika-fitting-glass [role="dialog"] img {
   max-height: 52dvh;
 }
 
+/* The showroom covering the window (its own "full screen", z-70): the site's
+   dialogs — fitting room, sign-in — are drawn on the page at z-50 and were
+   hidden behind it (David 2026-12-10). While it covers, they go above. */
+html.maika-tour-cover div[data-state].fixed.inset-0.bg-black\/80 {
+  z-index: 80;
+}
+html.maika-tour-cover [role="dialog"] {
+  z-index: 81;
+}
+
 /* iOS zooms the page in when a focused field's text is under 16 px, and stays
    zoomed: in the showroom that pushed the designer and the dialogs off the
    screen (David's iPhone recordings, 2026-11-23). */

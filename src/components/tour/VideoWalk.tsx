@@ -556,6 +556,31 @@ export default function VideoWalk() {
   useEffect(() => {
     if (signedIn) setLogin(null);
   }, [signedIn]);
+  // A dialog over a full-screen showroom (David 2026-12-10: "the fitting room
+  // does not work — it walks there and back and that is all"). The site's
+  // dialogs are drawn on the page, not inside the showroom: in real full screen
+  // only the showroom is on the glass, and in the covering mode (iPhone) it lay
+  // above them — so the fitting room opened unseen, and the next tap anywhere
+  // closed it and walked back to the rack. Real full screen is swapped for the
+  // covering mode while a dialog is up, and index.css lifts dialogs above it.
+  const dialogUp = fittingOpen || !!login;
+  useEffect(() => {
+    if (!dialogUp) return;
+    const d = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
+    if (!(document.fullscreenElement || d.webkitFullscreenElement)) return;
+    try {
+      if (document.exitFullscreen) void document.exitFullscreen().catch(() => {});
+      else d.webkitExitFullscreen?.();
+    } catch {
+      /* stays as it is: the dialog is still reachable after leaving full screen by hand */
+    }
+    setCovering(true);
+  }, [dialogUp]);
+  useEffect(() => {
+    if (!covering) return;
+    document.documentElement.classList.add("maika-tour-cover");
+    return () => document.documentElement.classList.remove("maika-tour-cover");
+  }, [covering]);
   const openRackRef = useRef<ShowroomRack | null>(null);
   const canRouteRef = useRef(false);
   useEffect(() => {
