@@ -1285,8 +1285,52 @@ export type Database = {
           },
         ]
       }
+      order_status_events: {
+        Row: {
+          actor_email: string | null
+          actor_id: string | null
+          created_at: string
+          field: string
+          id: number
+          new_value: string | null
+          old_value: string | null
+          order_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_email?: string | null
+          actor_id?: string | null
+          created_at?: string
+          field: string
+          id?: number
+          new_value?: string | null
+          old_value?: string | null
+          order_id: string
+        }
+        Update: {
+          actor_email?: string | null
+          actor_id?: string | null
+          created_at?: string
+          field?: string
+          id?: number
+          new_value?: string | null
+          old_value?: string | null
+          order_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_status_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
+          acked_at: string | null
+          acked_by_email: string | null
           back_mockup_url: string | null
           back_transparent_image_url: string | null
           bog_order_id: string | null
@@ -1298,6 +1342,8 @@ export type Database = {
           delivery_price: number
           delivery_type: string
           design_state: Json | null
+          done_at: string | null
+          done_by_email: string | null
           email: string
           first_name: string
           front_mockup_url: string | null
@@ -1313,10 +1359,6 @@ export type Database = {
           prompt: string | null
           size: string | null
           staff_notified_at: string | null
-          acked_at: string | null
-          acked_by_email: string | null
-          done_at: string | null
-          done_by_email: string | null
           status: string
           sub_product: string | null
           total_price: number
@@ -1325,6 +1367,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          acked_at?: string | null
+          acked_by_email?: string | null
           back_mockup_url?: string | null
           back_transparent_image_url?: string | null
           bog_order_id?: string | null
@@ -1336,6 +1380,8 @@ export type Database = {
           delivery_price?: number
           delivery_type?: string
           design_state?: Json | null
+          done_at?: string | null
+          done_by_email?: string | null
           email: string
           first_name: string
           front_mockup_url?: string | null
@@ -1351,10 +1397,6 @@ export type Database = {
           prompt?: string | null
           size?: string | null
           staff_notified_at?: string | null
-          acked_at?: string | null
-          acked_by_email?: string | null
-          done_at?: string | null
-          done_by_email?: string | null
           status?: string
           sub_product?: string | null
           total_price?: number
@@ -1362,6 +1404,8 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          acked_at?: string | null
+          acked_by_email?: string | null
           back_mockup_url?: string | null
           back_transparent_image_url?: string | null
           bog_order_id?: string | null
@@ -1373,6 +1417,8 @@ export type Database = {
           delivery_price?: number
           delivery_type?: string
           design_state?: Json | null
+          done_at?: string | null
+          done_by_email?: string | null
           email?: string
           first_name?: string
           front_mockup_url?: string | null
@@ -1388,10 +1434,6 @@ export type Database = {
           prompt?: string | null
           size?: string | null
           staff_notified_at?: string | null
-          acked_at?: string | null
-          acked_by_email?: string | null
-          done_at?: string | null
-          done_by_email?: string | null
           status?: string
           sub_product?: string | null
           total_price?: number
