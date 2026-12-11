@@ -75,6 +75,8 @@ export default function AdminDtf() {
   const [incomingSketch, setIncomingSketch] = useState<File | null>(null);
   // „სამუშაო დაფა" (owner 2026-12-11)
   const [boardOpen, setBoardOpen] = useState(false);
+  /** the preview came from the board's „ჩალაგება" → „უკან" reopens the board as it was */
+  const [packedFromBoard, setPackedFromBoard] = useState(false);
   const [jobsKey, setJobsKey] = useState(0);
   // „პრესის სია" (2026-12-07): sheets shown to the press operator
   const [press, setPress] = useState<{ sheets: DtfSheet[]; title: string } | null>(null);
@@ -134,7 +136,7 @@ export default function AdminDtf() {
   }
 
   // picked files go through the add dialog one by one (background, size, client)
-  function onUpload(files: FileList | null) {
+  function onUpload(files: FileList | File[] | null) {
     if (!files?.length) return;
     const all = Array.from(files);
     const imgs = all.filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type));
@@ -148,9 +150,17 @@ export default function AdminDtf() {
     if (fileRef.current) fileRef.current.value = "";
   }
 
+  /** „უკან" after „ჩალაგება": drop the layout (nothing was saved) and go back to where it was. */
+  function undoLayout() {
+    setPreview(null);
+    setBlocking({});
+    if (packedFromBoard) setBoardOpen(true);
+  }
+
   function layout() {
     if (!items.length) return;
     setBlocking({});
+    setPackedFromBoard(false);
     setPreview(packItems(items, { gapMm, autoRotate }));
   }
 
@@ -325,8 +335,14 @@ export default function AdminDtf() {
           <Switch checked={autoRotate} onCheckedChange={(v) => { setAutoRotate(v); setPreview(null); }} />
           ავტომატური მობრუნება (ფირის ეკონომია)
         </label>
+        {preview && (
+          <Button variant="outline" onClick={undoLayout} disabled={!!busy} className="gap-1.5 ml-auto"
+            title="ჩალაგების გაუქმება — ყველაფერი ბრუნდება ჩალაგებამდე მდგომარეობაში">
+            <Undo2 className="h-4 w-4" /> უკან{packedFromBoard ? " — სამუშაო დაფაზე" : ""}
+          </Button>
+        )}
         {preview && preview.sheets.length > 0 && (
-          <Button onClick={send} disabled={!!busy || blocked} variant="default" className="gap-1.5 ml-auto"
+          <Button onClick={send} disabled={!!busy || blocked} variant="default" className="gap-1.5"
             title={blocked ? "ჯერ გაასწორე წითლად მონიშნული (ეხება სხვას / ფურცლიდან გადის)" : undefined}>
             <Send className="h-4 w-4" /> {busy ?? `ბეჭდვაზე გაგზავნა (${preview.sheets.length} ფურცელი, ${Math.round(filmCm)} სმ ფირი)`}
           </Button>
@@ -418,9 +434,11 @@ export default function AdminDtf() {
           // fresh queue: the board may have just saved a size
           const q = await listQueue();
           setBlocking({});
+          setPackedFromBoard(true);
           setPreview(packItems(q, { gapMm, autoRotate }));
           load();
         }}
+        onPasteFiles={(fs) => onUpload(fs)}
       />
 
       <Dialog open={pdfAsk.length > 0} onOpenChange={(o) => { if (!o) setPdfAsk((q) => q.slice(1)); }}>

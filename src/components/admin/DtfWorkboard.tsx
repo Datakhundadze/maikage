@@ -3,8 +3,8 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { LayoutGrid, Lock, Maximize, RotateCw, Unlock, X, ZoomIn, ZoomOut } from "lucide-react";
-import { SHEET_WIDTH_CM, updateItem, type DtfItem, type DtfRotation } from "@/lib/dtf/dtf";
+import { ClipboardPaste, Copy, LayoutGrid, Lock, Maximize, RotateCw, Unlock, X, ZoomIn, ZoomOut } from "lucide-react";
+import { SHEET_WIDTH_CM, duplicateItem, updateItem, type DtfItem, type DtfRotation } from "@/lib/dtf/dtf";
 import { PRODUCT_LABEL, SIDE_LABEL, jobTitle, listJobs, sizesText, type DtfJob } from "@/lib/dtf/sketch";
 import { ordersForDtfItems, sketchUrlsForJobs, type DtfOrderInfo } from "@/lib/dtf/workboard";
 import { flowLayout, fitProportional, type BoardPos } from "@/lib/dtf/workboardLayout";
@@ -18,6 +18,11 @@ import { flowLayout, fitProportional, type BoardPos } from "@/lib/dtf/workboardL
 //   • W / H fields (lock), 90° turn, copies — saved to the queue at once;
 //   • zoom: mouse wheel (towards the cursor) or + / − / fit in the corner;
 //   • clicking a file highlights its sketch and the other way round.
+// Owner's fixes (same day): board 80 % / sketches 20 %; copy / paste (Ctrl+C,
+// Ctrl+V or the buttons — a new queue item, 1 copy; an image copied from
+// anywhere else is pasted as a new upload); reopening the board (e.g. „უკან"
+// after „ჩალაგება") comes back at the same zoom / scroll / selection; a site-order
+// sketch says when one of its items has no file in the queue.
 
 const CHECKER = "repeating-conic-gradient(#8f96a0 0% 25%, #a7adb6 0% 50%) 50% / 12px 12px";
 const BOARD_PAD_CM = 2;
@@ -34,6 +39,8 @@ interface Props {
   onChanged: () => void;
   /** close the board and run „ჩალაგება" */
   onPack: () => void;
+  /** image files pasted from the system clipboard → the normal upload dialog */
+  onPasteFiles?: (files: File[]) => void;
 }
 
 type Card =
@@ -53,7 +60,7 @@ function boxOf(it: DtfItem) {
   return { w: turned ? it.height_cm : it.width_cm, h: turned ? it.width_cm : it.height_cm };
 }
 
-export default function DtfWorkboard({ open, onOpenChange, items, urls, onChanged, onPack }: Props) {
+export default function DtfWorkboard({ open, onOpenChange, items, urls, onChanged, onPack, onPasteFiles }: Props) {
   const { toast } = useToast();
   const [local, setLocal] = useState<DtfItem[]>(items);
   const [pos, setPos] = useState<Record<string, BoardPos>>({});
@@ -65,6 +72,10 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   const [jobUrls, setJobUrls] = useState<Record<string, string>>({});
   const boardRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [clip, setClip] = useState<string | null>(null);
+  const pasteN = useRef(0);
+  // last view (zoom is state; scroll kept here) — reopening restores it
+  const view = useRef<{ left: number; top: number } | null>(null);
   const drag = useRef<null | { id: string; mode: "move" | "resize"; sx: number; sy: number; start: BoardPos; w: number; h: number }>(null);
 
   // items in → local copy + positions (saved ones kept, new ones flowed in)
@@ -96,7 +107,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   const cards = useMemo<Card[]>(() => {
     const byKey = new Map<string, Card>();
     for (const it of local) {
-      if (it.source === "order" && it.order_id && orders[it.order_id]) {
+      if (it.order_id && orders[it.order_id]) {
         const info = orders[it.order_id];
         const key = `o:${info.cart_id ?? info.id}`;
         const c = byKey.get(key) as Extract<Card, { kind: "order" }> | undefined;
@@ -113,6 +124,8 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     }
     return Array.from(byKey.values());
   }, [local, orders, jobs]);
+
+  const orderIdsInQueue = useMemo(() => new Set(local.map((i) => i.order_id).filter((v): v is string => !!v)), [local]);
 
   const cardOf = useCallback((id: string) => cards.find((c) => c.items.some((i) => i.id === id))?.key ?? null, [cards]);
 
@@ -151,6 +164,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     const el = boardRef.current;
     if (!el) return;
     setScale(Math.max(3, Math.min(60, (el.clientWidth - 24) / (SHEET_WIDTH_CM + BOARD_PAD_CM * 2))));
+    view.current = { left: 0, top: 0 };
   };
   useEffect(() => {
     const el = boardRef.current;
@@ -162,7 +176,70 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [open]);
-  useEffect(() => { if (open) setTimeout(fit, 50); }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const v = view.current;
+    const t = setTimeout(() => {
+      if (!v) { fit(); return; }
+      const el = boardRef.current;
+      if (el) { el.scrollLeft = v.left; el.scrollTop = v.top; }
+    }, 50);
+    return () => clearTimeout(t);
+  }, [open]);
+
+  // ── copy / paste ────────────────────────────────────────────────────────
+  async function pasteCopy(srcId: string) {
+    const src = local.find((x) => x.id === srcId);
+    if (!src) { toast({ title: "დაკოპირებული ფაილი რიგში აღარ არის" }); setClip(null); return; }
+    try {
+      const copy = await duplicateItem(src);
+      pasteN.current += 1;
+      const base = pos[src.id] ?? { x: 0, y: 0 };
+      const next = { ...pos, [copy.id]: { x: r1(base.x + pasteN.current), y: r1(base.y + pasteN.current) } };
+      savePos(next);
+      setPos(next);
+      setLocal((ls) => [...ls, copy]);
+      setSel(copy.id);
+      onChanged();
+      toast({ title: "ჩაისვა — 1 ცალი", description: "ზომა და ცალი შეცვალე ზემოთ, საჭიროებისამებრ." });
+    } catch (e) {
+      toast({ title: "ვერ ჩაისვა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    }
+  }
+  const copySel = () => {
+    if (!sel) return;
+    setClip(sel);
+    pasteN.current = 0;
+    toast({ title: "დაკოპირდა", description: "ჩასასმელად Ctrl+V ან „ჩასმა“." });
+  };
+  // keyboard: Ctrl/⌘+C copies the selected file; paste is the „paste" event, so an
+  // image copied from elsewhere (Messenger, a browser…) works too
+  const live = useRef({ copySel, pasteCopy, clip, onPasteFiles });
+  live.current = { copySel, pasteCopy, clip, onPasteFiles };
+  useEffect(() => {
+    if (!open) return;
+    const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e.target) || !(e.ctrlKey || e.metaKey)) return;
+      if (e.key.toLowerCase() === "c" || e.code === "KeyC") { live.current.copySel(); }
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (typing(e.target)) return;
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type));
+      if (files.length && live.current.onPasteFiles) {
+        e.preventDefault();
+        live.current.onPasteFiles(files);
+        return;
+      }
+      if (live.current.clip) {
+        e.preventDefault();
+        live.current.pasteCopy(live.current.clip);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("paste", onPaste);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("paste", onPaste); };
+  }, [open]);
 
   // ── drag / resize ───────────────────────────────────────────────────────
   const onDown = (e: React.PointerEvent, it: DtfItem, mode: "move" | "resize") => {
@@ -252,6 +329,13 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
             </div>
           )}
           <div className="ml-auto flex items-center gap-2">
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={!sel} onClick={copySel} title="მონიშნული ფაილის კოპირება (Ctrl+C)">
+              <Copy className="h-4 w-4" /> კოპირება
+            </Button>
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={!clip} onClick={() => clip && pasteCopy(clip)}
+              title="ჩასმა (Ctrl+V) — ახალი ფაილი რიგში, 1 ცალი. სხვაგან დაკოპირებული სურათიც Ctrl+V-ით ჩაისმება">
+              <ClipboardPaste className="h-4 w-4" /> ჩასმა
+            </Button>
             <Button size="sm" className="gap-1.5" onClick={() => { onOpenChange(false); onPack(); }}>
               <LayoutGrid className="h-4 w-4" /> ჩალაგება
             </Button>
@@ -259,7 +343,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 grid grid-cols-2">
+        <div className="flex-1 min-h-0 grid grid-cols-[4fr_1fr]">
           {/* left: the board */}
           <div className="relative min-h-0 border-r border-border">
             <div
@@ -268,6 +352,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
               onPointerMove={onMove}
               onPointerUp={onUp}
               onPointerDown={() => setSel(null)}
+              onScroll={(e) => { view.current = { left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop }; }}
             >
               <div
                 className="relative m-3 rounded-sm"
@@ -323,7 +408,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
               </div>
             </div>
             {/* zoom corner */}
-            <div className="absolute right-3 bottom-3 flex flex-col gap-1 rounded-md border border-border bg-background/95 p-1 shadow">
+            <div className="absolute right-3 bottom-3 z-20 flex flex-col gap-1 rounded-md border border-border bg-background/95 p-1 shadow">
               <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => zoomBy(1.25)} title="გადიდება"><ZoomIn className="h-4 w-4" /></Button>
               <span className="text-[10px] text-center">{Math.round((scale / 14) * 100)}%</span>
               <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => zoomBy(0.8)} title="დაპატარავება"><ZoomOut className="h-4 w-4" /></Button>
@@ -332,7 +417,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
           </div>
 
           {/* right: the sketches */}
-          <div className="min-h-0 overflow-auto p-3 space-y-3">
+          <div className="min-h-0 overflow-auto p-2 space-y-2">
             {cards.length === 0 && <p className="text-sm text-muted-foreground">რიგი ცარიელია.</p>}
             {cards.map((c) => {
               const active = sel ? cardOf(sel) === c.key : false;
@@ -340,10 +425,10 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
                 <div
                   key={c.key}
                   ref={(el) => { cardRefs.current[c.key] = el; }}
-                  className={`rounded-lg border p-3 cursor-pointer ${active ? "border-primary ring-2 ring-primary/40" : "border-border"}`}
+                  className={`rounded-lg border p-2 cursor-pointer ${active ? "border-primary ring-2 ring-primary/40" : "border-border"}`}
                   onClick={() => setSel(c.items[0]?.id ?? null)}
                 >
-                  {c.kind === "order" && <OrderSketch info={c.info} />}
+                  {c.kind === "order" && <OrderSketch info={c.info} queued={orderIdsInQueue} />}
                   {c.kind === "job" && <JobSketch job={c.job} url={c.job.sketch_path ? jobUrls[c.job.sketch_path] : undefined} />}
                   {c.kind === "other" && <p className="text-sm font-medium">{c.items[0].label || "ფაილი"} <span className="text-xs text-muted-foreground">({c.items[0].source === "social" ? "ჩატიდან" : "ატვირთული"} — ესკიზი არ აქვს)</span></p>}
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -376,34 +461,39 @@ function withBox(it: DtfItem, w: number, h: number): DtfItem {
   return turned ? { ...it, width_cm: h, height_cm: w } : { ...it, width_cm: w, height_cm: h };
 }
 
-function OrderSketch({ info }: { info: DtfOrderInfo }) {
+function OrderSketch({ info, queued }: { info: DtfOrderInfo; queued: Set<string> }) {
   return (
     <div className="space-y-2">
-      <p className="text-sm font-semibold">{info.name}</p>
-      {info.units.map((u, i) => (
-        <div key={i} className="flex gap-3">
-          <div className="flex gap-1.5 shrink-0">
-            {u.front && <img src={u.front} alt="" className="h-40 w-auto rounded border border-border bg-white object-contain" />}
-            {u.back && <img src={u.back} alt="" className="h-40 w-auto rounded border border-border bg-white object-contain" />}
+      <p className="text-sm font-semibold leading-tight">{info.name}</p>
+      {info.units.map((u, i) => {
+        const missing = u.dtf && !!u.printSides && !u.orderIds.some((id) => queued.has(id));
+        return (
+          <div key={i} className="space-y-1">
+            <div className="flex gap-1">
+              {u.front && <img src={u.front} alt="" className="min-w-0 flex-1 max-h-40 rounded border border-border bg-white object-contain" />}
+              {u.back && <img src={u.back} alt="" className="min-w-0 flex-1 max-h-40 rounded border border-border bg-white object-contain" />}
+            </div>
+            <div className="text-xs space-y-0.5">
+              <p><b>{u.product}</b>{u.model ? ` · ${u.model}` : ""}</p>
+              <p>ფერი: {u.color || "—"}</p>
+              <p className="text-sm">ზომა: <b>{u.size || "—"}</b>{u.count > 1 ? ` · ${u.count} ცალი` : ""}</p>
+              {u.printSides && <p>ბეჭდვა: {u.printSides}</p>}
+              {!u.dtf && <p className="text-muted-foreground">DTF-ით არ იბეჭდება</p>}
+              {missing && <p className="rounded bg-amber-100 px-1 py-0.5 text-amber-900">ფაილი რიგში არ არის — დაამატე „საიტის შეკვეთები“ ბლოკიდან</p>}
+            </div>
           </div>
-          <div className="text-xs space-y-0.5">
-            <p><b>{u.product}</b>{u.model ? ` · ${u.model}` : ""}</p>
-            <p>ფერი: {u.color || "—"}</p>
-            <p className="text-sm">ზომა: <b>{u.size || "—"}</b>{u.count > 1 ? ` · ${u.count} ცალი` : ""}</p>
-            {u.printSides && <p>ბეჭდვა: {u.printSides}</p>}
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
 
 function JobSketch({ job, url }: { job: DtfJob; url?: string }) {
   return (
-    <div className="flex gap-3">
-      {url && <img src={url} alt="" className="h-48 w-auto rounded border border-border bg-white object-contain shrink-0" />}
+    <div className="space-y-1">
+      {url && <img src={url} alt="" className="w-full max-h-56 rounded border border-border bg-white object-contain" />}
       <div className="text-xs space-y-0.5">
-        <p className="text-sm font-semibold">{job.client || "ესკიზი"}{job.page ? ` · გვ. ${job.page}` : ""}</p>
+        <p className="text-sm font-semibold leading-tight">{job.client || "ესკიზი"}{job.page ? ` · გვ. ${job.page}` : ""}</p>
         <p><b>{jobTitle(job) || (job.product ? PRODUCT_LABEL[job.product] : "")}</b></p>
         <p className="text-sm">ზომები: <b>{sizesText(job.sizes) || "—"}</b>{job.total_qty ? ` · სულ ${job.total_qty}` : ""}</p>
         {job.sides.map((s, i) => (
