@@ -691,6 +691,14 @@ function autoReplyDeps(admin: Admin): AutoReplyDeps {
         // CONTACT NAMES (add-only, 2026-11-26): who the sketch went to, for the admin page.
         await rememberContactNames(admin, rows[0].conversation_key).catch(() => {});
       },
+      // PHOTO STAYS A PHOTO (add-only, 2026-12-11): customer photos already
+      // placed as they are in this conversation (kind 'photo', source_path set).
+      plainPhotoPaths: async (key) => {
+        const { data, error } = await admin.from("social_sketch_files")
+          .select("source_path").eq("conversation_key", key).eq("kind", "photo").not("source_path", "is", null).limit(50);
+        if (error) return [];
+        return ((data ?? []) as { source_path: string | null }[]).map((r) => r.source_path).filter((p): p is string => !!p);
+      },
     },
     // INFO ONLY (owner 2026-11-20): no DM sketches and no DM orders — the bot only
     // answers questions (gemini-proxy dm_info_only). Flip DM_INFO_ONLY to restore.
