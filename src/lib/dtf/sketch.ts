@@ -93,6 +93,27 @@ const SMALL_FRACTION = 0.38;
 
 const r05 = (v: number) => Math.round(v * 2) / 2;
 
+/**
+ * The size table's number is the print's LONGER side (owner 2026-12-11: a tall
+ * print came out 27 × 57 cm — „a tall Dr Doom is about 28 high × 12 wide").
+ * Returns the width for a `w × h` px print whose longer side is `sizeCm`.
+ */
+export function widthForLongSide(sizeCm: number, wPx: number, hPx: number): number {
+  if (!(wPx > 0) || !(hPx > 0) || hPx <= wPx) return sizeCm;
+  return Math.round(((sizeCm * wPx) / hPx) * 100) / 100;
+}
+
+/**
+ * Whether a side's size is the print's longer side: a standard full print
+ * (front / back, from the size table). Small deliberate prints and logos keep
+ * the number as their measured width.
+ */
+export function sizeIsLongSide(side: { placement: Placement; width_fraction?: number | null }): boolean {
+  if (side.placement !== "full") return false;
+  const f = side.width_fraction;
+  return !(f && f > 0 && f < SMALL_FRACTION);
+}
+
 export function printWidthCm(
   product: Product | null, side: Side, placement: Placement, bucket: Bucket,
   widthFraction: number | null, note: string | null,

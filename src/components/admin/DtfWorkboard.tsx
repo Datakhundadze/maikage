@@ -7,7 +7,7 @@ import { ClipboardPaste, Copy, LayoutGrid, Lock, Maximize, RotateCw, Unlock, X, 
 import { SHEET_WIDTH_CM, duplicateItem, updateItem, type DtfItem, type DtfRotation } from "@/lib/dtf/dtf";
 import { PRODUCT_LABEL, SIDE_LABEL, jobTitle, listJobs, sizesText, type DtfJob } from "@/lib/dtf/sketch";
 import { ordersForDtfItems, sketchUrlsForJobs, type DtfOrderInfo } from "@/lib/dtf/workboard";
-import { flowLayout, fitProportional, type BoardPos } from "@/lib/dtf/workboardLayout";
+import { FRAME_LEN_CM, flowLayout, fitProportional, frameCount, frameOf, framePitch, type BoardPos } from "@/lib/dtf/workboardLayout";
 
 // „სამუშაო დაფა" (owner 2026-12-11): before „ჩალაგება", every file in the
 // queue on a Corel-like board (left half) next to every order's sketch with
@@ -26,6 +26,7 @@ import { flowLayout, fitProportional, type BoardPos } from "@/lib/dtf/workboardL
 
 const CHECKER = "repeating-conic-gradient(#8f96a0 0% 25%, #a7adb6 0% 50%) 50% / 12px 12px";
 const BOARD_PAD_CM = 2;
+const PITCH = framePitch(SHEET_WIDTH_CM);
 const r1 = (v: number) => Math.round(v * 10) / 10;
 /** board positions used to live in this browser only (11.12 morning) — read as a fallback */
 const POS_KEY = "maika-dtf-board-pos";
@@ -168,13 +169,36 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     if (k) cardRefs.current[k]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
 
+  // film frames side by side, 28 cm × 1 m each; while a file is dragged an
+  // extra empty frame is shown so it can be dropped into a new one
+  const [dragging, setDragging] = useState(false);
+  const frames = useMemo(
+    () => frameCount(local.map((it) => ({ id: it.id, ...boxOf(it) })), pos, SHEET_WIDTH_CM) + (dragging ? 1 : 0),
+    [local, pos, dragging],
+  );
+  const pitch = PITCH;
+  const framesRef = useRef(frames);
+  framesRef.current = frames;
+  const boardW = frames * pitch - (pitch - SHEET_WIDTH_CM);
   const boardH = useMemo(() => {
-    let max = 30;
+    let max = FRAME_LEN_CM;
     for (const it of local) {
       const p = pos[it.id];
       if (p) max = Math.max(max, p.y + boxOf(it).h);
     }
-    return max + BOARD_PAD_CM * 4;
+    return max;
+  }, [local, pos]);
+  /** cm used in each frame (for the label under it) */
+  const frameFill = useMemo(() => {
+    const f: number[] = [];
+    for (const it of local) {
+      const p = pos[it.id];
+      if (!p) continue;
+      const b = boxOf(it);
+      const k = frameOf(p, b, SHEET_WIDTH_CM);
+      f[k] = Math.max(f[k] ?? 0, p.y + b.h);
+    }
+    return f;
   }, [local, pos]);
 
   // ── zoom ────────────────────────────────────────────────────────────────
@@ -196,7 +220,9 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   const fit = () => {
     const el = boardRef.current;
     if (!el) return;
-    setScale(Math.max(3, Math.min(60, (el.clientWidth - 24) / (SHEET_WIDTH_CM + BOARD_PAD_CM * 2))));
+    // up to two frames across the screen
+    const shown = Math.min(framesRef.current, 2) * PITCH - (PITCH - SHEET_WIDTH_CM);
+    setScale(Math.max(3, Math.min(60, (el.clientWidth - 24) / (shown + BOARD_PAD_CM * 2))));
     view.current = { left: 0, top: 0 };
   };
   useEffect(() => {
@@ -212,7 +238,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   useEffect(() => {
     if (!open) return;
     const v = view.current;
-    const t = setTimeout(() => {
+    const t = setTimeout(() => {   // after the first layout, so the frame count is known
       if (!v) { fit(); return; }
       const el = boardRef.current;
       if (el) { el.scrollLeft = v.left; el.scrollTop = v.top; }
@@ -286,6 +312,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     if (!d) return;
     const dx = (e.clientX - d.sx) / scale, dy = (e.clientY - d.sy) / scale;
     if (d.mode === "move") {
+      if (!dragging) setDragging(true);
       setPos((p) => ({ ...p, [d.id]: { x: r1(Math.max(-BOARD_PAD_CM, d.start.x + dx)), y: r1(Math.max(-BOARD_PAD_CM, d.start.y + dy)) } }));
     } else {
       const nw = Math.max(1, d.w + dx);
@@ -296,6 +323,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   const onUp = async () => {
     const d = drag.current;
     drag.current = null;
+    setDragging(false);
     if (!d) return;
     if (d.mode === "move") {
       const p = pos[d.id];
@@ -397,15 +425,22 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
               <div
                 className="relative m-3 rounded-sm"
                 style={{
-                  width: (SHEET_WIDTH_CM + BOARD_PAD_CM * 2) * scale,
-                  height: (boardH + BOARD_PAD_CM * 2) * scale,
+                  width: (boardW + BOARD_PAD_CM * 2) * scale,
+                  height: (boardH + BOARD_PAD_CM * 2 + 2) * scale,
                 }}
               >
-                {/* the 28 cm film */}
-                <div
-                  className="absolute top-0 bottom-0 bg-background border-x border-dashed border-primary/50"
-                  style={{ left: BOARD_PAD_CM * scale, width: SHEET_WIDTH_CM * scale }}
-                />
+                {/* film frames: 28 cm × 1 m each */}
+                {Array.from({ length: frames }, (_, k) => (
+                  <div
+                    key={k}
+                    className="absolute bg-background border border-dashed border-primary/50"
+                    style={{ left: (BOARD_PAD_CM + k * pitch) * scale, top: BOARD_PAD_CM * scale, width: SHEET_WIDTH_CM * scale, height: FRAME_LEN_CM * scale }}
+                  >
+                    <span className="absolute left-0 -top-5 text-[11px] text-muted-foreground whitespace-nowrap">
+                      {k + 1}. ფირი · {Math.round(frameFill[k] ?? 0)} / {FRAME_LEN_CM} სმ
+                    </span>
+                  </div>
+                ))}
                 {local.map((it) => {
                   const p = pos[it.id] ?? { x: 0, y: 0 };
                   const b = boxOf(it);
