@@ -7,7 +7,7 @@ import { addImageToDtf, MIN_GOOD_DPI } from "@/lib/dtf/dtf";
 import { openPdf, type PdfDoc } from "@/lib/dtf/pdfSplit";
 import {
   PRODUCT_LABEL, SIDE_LABEL, PLACEMENT_LABEL, cropBox, draftFromAi, guessPrintLayer, refineCard, listLayers, pageImages, printFromImages, renderPrintRegion,
-  parseSizes, readSketch, regroup, renderPageAt, saveJob, sizesText,
+  parseSizes, readSketch, regroup, renderPageAt, saveJob, sizeIsLongSide, sizesText, widthForLongSide,
   type AiCard, type DraftCard, type PageImage, type PdfLayer, type Placement, type Product,
 } from "@/lib/dtf/sketch";
 
@@ -179,7 +179,7 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
               await addImageToDtf({
                 canvas: img, source: "upload",
                 label: `${c.client || name} · ${PRODUCT_LABEL[c.product]} ${c.color} · ${SIDE_LABEL[s.side]} · ${g.label}`.slice(0, 120),
-                widthCm: g.width_cm, qty: g.qty, notes: "ესკიზიდან", jobId, jobPart: `${si}:${g.key}`,
+                widthCm: sizeIsLongSide(s) ? widthForLongSide(g.width_cm, img.width, img.height) : g.width_cm, qty: g.qty, notes: "ესკიზიდან", jobId, jobPart: `${si}:${g.key}`,
               });
               prints++;
             }
@@ -274,6 +274,7 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
                               <span key={g.key} className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-xs">
                                 {g.label} ×{g.qty} →
                                 <input type="number" step="0.5" min={2} max={28} className="w-12 bg-transparent text-right" value={g.width_cm}
+                                  title={sizeIsLongSide(s) ? "პრინტის გრძელი მხარე (მაღალ პრინტზე — სიმაღლე)" : "პრინტის სიგანე"}
                                   onChange={(e) => {
                                     const v = Number(e.target.value);
                                     edit(pi, ci, (x) => ({ ...x, sides: x.sides.map((y, k) => (k !== si ? y : { ...y, groups: y.groups.map((z, q) => (q === gi ? { ...z, width_cm: v } : z)) })) }));
