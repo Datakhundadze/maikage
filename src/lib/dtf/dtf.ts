@@ -141,6 +141,41 @@ export async function updateItem(id: string, patch: Partial<Pick<DtfItem, "width
   if (error) throw error;
 }
 
+/**
+ * „სამუშაო დაფა" copy / paste (owner 2026-12-11): a new queue item with the same
+ * file, size and turn, 1 copy (e.g. the same design for S/M at 25 cm and XL at
+ * 28 cm). It keeps its order / sketch link, so it shows under the same sketch and
+ * in the press list. A copy of a site-order print is stored as source "upload":
+ * there is one "order" row per order + side (dtf_items_order_side_uniq), which
+ * „DTF რიგში" updates in place. Removing a copy only archives it (the shared
+ * file stays), as for any queue item.
+ */
+export async function duplicateItem(it: DtfItem): Promise<DtfItem> {
+  const { data, error } = await db
+    .from("dtf_items")
+    .insert({
+      source: it.source === "order" ? "upload" : it.source,
+      order_id: it.order_id,
+      side: it.side,
+      label: it.label,
+      file_path: it.file_path,
+      width_px: it.width_px,
+      height_px: it.height_px,
+      width_cm: round2(it.width_cm),
+      height_cm: round2(it.height_cm),
+      rotation: it.rotation,
+      qty: 1,
+      status: "queued",
+      notes: it.notes,
+      job_id: it.job_id ?? null,
+      job_part: it.job_part ?? null,
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return normalizeItem(data);
+}
+
 export async function signedUrls(paths: string[], seconds = 3600): Promise<Record<string, string>> {
   const uniq = [...new Set(paths)].filter(Boolean);
   if (!uniq.length) return {};
@@ -513,8 +548,12 @@ export async function returnSheetToQueue(sheetId: string): Promise<void> {
 // in_production) whose prints are not in dtf_items yet, with one button that
 // adds them through the same addPackageToDtf (same sizes as the package).
 
-/** Garments printed with DTF (cap, mug and phone case are printed differently). */
-const DTF_PRODUCTS = ["T-Shirt", "Hoodie", "Tote Bag", "Apron", "Sport"];
+/**
+ * Products printed with DTF. Cap too (owner 2026-12-11: the cap was in the
+ * sketch but its file never reached the queue) — the package sizes it ~7.5 cm.
+ * Mug and phone case are printed differently.
+ */
+export const DTF_PRODUCTS = ["T-Shirt", "Hoodie", "Tote Bag", "Apron", "Sport", "Cap"];
 /** Orders before the „მივიღე" workflow (26.11) are history, not work. */
 const SITE_ORDERS_SINCE = "2026-11-26T00:00:00Z";
 
