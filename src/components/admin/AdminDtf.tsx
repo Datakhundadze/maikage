@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { RotateCw, Upload, LayoutGrid, Send, Trash2, RefreshCw, Undo2, ClipboardList } from "lucide-react";
+import { RotateCw, Upload, LayoutGrid, Send, Trash2, RefreshCw, Undo2, ClipboardList, PanelsLeftRight } from "lucide-react";
 import {
   DEFAULT_GAP_MM,
   MIN_GOOD_DPI,
@@ -30,6 +30,7 @@ import DtfSheetEditor from "@/components/admin/DtfSheetEditor";
 import DtfPdfDialog from "@/components/admin/DtfPdfDialog";
 import DtfJobsSection from "@/components/admin/DtfJobsSection";
 import DtfSiteOrdersSection from "@/components/admin/DtfSiteOrdersSection";
+import DtfWorkboard from "@/components/admin/DtfWorkboard";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import DtfPressList from "@/components/admin/DtfPressList";
 import { sheetDay } from "@/lib/dtf/pressList";
@@ -72,6 +73,8 @@ export default function AdminDtf() {
   // cards) or drawings (each into the queue) — instead of two PDF buttons.
   const [pdfAsk, setPdfAsk] = useState<File[]>([]);
   const [incomingSketch, setIncomingSketch] = useState<File | null>(null);
+  // „სამუშაო დაფა" (owner 2026-12-11)
+  const [boardOpen, setBoardOpen] = useState(false);
   const [jobsKey, setJobsKey] = useState(0);
   // „პრესის სია" (2026-12-07): sheets shown to the press operator
   const [press, setPress] = useState<{ sheets: DtfSheet[]; title: string } | null>(null);
@@ -306,6 +309,9 @@ export default function AdminDtf() {
 
       {/* layout */}
       <div className="flex flex-wrap items-center gap-3">
+        <Button variant="secondary" onClick={() => setBoardOpen(true)} disabled={!items.length || !!busy} className="gap-1.5">
+          <PanelsLeftRight className="h-4 w-4" /> სამუშაო დაფა
+        </Button>
         <Button onClick={layout} disabled={!items.length || !!busy} className="gap-1.5">
           <LayoutGrid className="h-4 w-4" /> ჩალაგება ({SHEET_WIDTH_CM} სმ × {SHEET_MAX_LENGTH_CM / 100} მ)
         </Button>
@@ -401,6 +407,21 @@ export default function AdminDtf() {
       {press && (
         <DtfPressList open sheets={press.sheets} title={press.title} onOpenChange={(o) => { if (!o) setPress(null); }} />
       )}
+
+      <DtfWorkboard
+        open={boardOpen}
+        onOpenChange={setBoardOpen}
+        items={items}
+        urls={urls}
+        onChanged={load}
+        onPack={async () => {
+          // fresh queue: the board may have just saved a size
+          const q = await listQueue();
+          setBlocking({});
+          setPreview(packItems(q, { gapMm, autoRotate }));
+          load();
+        }}
+      />
 
       <Dialog open={pdfAsk.length > 0} onOpenChange={(o) => { if (!o) setPdfAsk((q) => q.slice(1)); }}>
         <DialogContent className="max-w-md">
