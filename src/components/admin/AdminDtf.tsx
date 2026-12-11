@@ -29,6 +29,8 @@ import DtfAddImageDialog from "@/components/admin/DtfAddImageDialog";
 import DtfSheetEditor from "@/components/admin/DtfSheetEditor";
 import DtfPdfDialog from "@/components/admin/DtfPdfDialog";
 import DtfJobsSection from "@/components/admin/DtfJobsSection";
+import DtfSiteOrdersSection from "@/components/admin/DtfSiteOrdersSection";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import DtfPressList from "@/components/admin/DtfPressList";
 import { sheetDay } from "@/lib/dtf/pressList";
 
@@ -66,6 +68,10 @@ export default function AdminDtf() {
   const [pendingTotal, setPendingTotal] = useState(0);
   const [dragOver, setDragOver] = useState(false);
   const [pdfQueue, setPdfQueue] = useState<File[]>([]);
+  // ONE UPLOAD (owner 2026-12-11): a PDF asks once — sketch (Keti's order
+  // cards) or drawings (each into the queue) — instead of two PDF buttons.
+  const [pdfAsk, setPdfAsk] = useState<File[]>([]);
+  const [incomingSketch, setIncomingSketch] = useState<File | null>(null);
   const [jobsKey, setJobsKey] = useState(0);
   // „პრესის სია" (2026-12-07): sheets shown to the press operator
   const [press, setPress] = useState<{ sheets: DtfSheet[]; title: string } | null>(null);
@@ -135,7 +141,7 @@ export default function AdminDtf() {
       setPending(imgs);
       setPendingTotal(imgs.length);
     }
-    if (pdfs.length) setPdfQueue(pdfs);
+    if (pdfs.length) setPdfAsk(pdfs);
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -203,26 +209,31 @@ export default function AdminDtf() {
         <h2 className="text-lg font-semibold mr-auto">DTF — ფურცლის მომზადება</h2>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple className="hidden" onChange={(e) => onUpload(e.target.files)} />
         <Button size="default" className="gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-          <Upload className="h-4 w-4" /> ფაილის ატვირთვა — სურათი ან PDF
+          <Upload className="h-4 w-4" /> ატვირთვა — სურათი, ნახატების PDF ან ქეთის ესკიზი
         </Button>
         <Button variant="ghost" size="sm" className="gap-1.5" onClick={load} disabled={loading}>
           <RefreshCw className="h-4 w-4" /> განახლება
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        საიტის შეკვეთა რიგში ემატება შეკვეთის „საბეჭდი პაკეტიდან" ღილაკით „DTF რიგში"; Messenger / Instagram / WhatsApp-ის ფოტო — „შეტყობინებების" ჩატიდან, ფოტოს ქვეშ ღილაკით „DTF". ფლეშკიდან, ტელეფონიდან ან სხვა კომპიდან — ღილაკი „ფაილის ატვირთვა" ან ფაილი პირდაპირ ჩააგდე ამ გვერდზე (PNG / JPG — ფონის მოხსნა იქვე; PDF — რამდენიმე შეკვეთა ერთად, ყოველი ნახატი ცალკე დაემატება თავისი ზომით).
+        საიტის შეკვეთები, რომლებზეც „მივიღე" დააჭირეს, ქვემოთ ჩანს — „ყველას დამატება რიგში". Messenger / Instagram / WhatsApp-ის ფოტო — „შეტყობინებების" ჩატიდან, ღილაკით „DTF". დანარჩენი ყველაფერი (ფლეშკა, ტელეფონი, ქეთის ესკიზი, ნახატების PDF) — ერთი ღილაკი „ატვირთვა" ან ფაილის ჩაგდება ამ გვერდზე.
       </p>
 
+      {/* accepted site orders not yet in the queue (2026-12-11) */}
+      <DtfSiteOrdersSection reloadKey={jobsKey} onQueueChanged={load} />
+
       {/* sketch cards (Keti's PDF) */}
-      <DtfJobsSection reloadKey={jobsKey} onQueueChanged={load} />
+      <DtfJobsSection
+        reloadKey={jobsKey}
+        onQueueChanged={load}
+        incomingSketch={incomingSketch}
+        onIncomingConsumed={() => setIncomingSketch(null)}
+      />
 
       {/* queue */}
       <div className="rounded-lg border border-border">
         <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-muted/30">
           <span className="text-sm font-medium">რიგი — {items.length} ფაილი, {totalCopies} ცალი</span>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-            <Upload className="h-3.5 w-3.5" /> ფაილის დამატება
-          </Button>
         </div>
         {loading ? (
           <p className="p-4 text-sm text-muted-foreground">იტვირთება…</p>
@@ -390,6 +401,33 @@ export default function AdminDtf() {
       {press && (
         <DtfPressList open sheets={press.sheets} title={press.title} onOpenChange={(o) => { if (!o) setPress(null); }} />
       )}
+
+      <Dialog open={pdfAsk.length > 0} onOpenChange={(o) => { if (!o) setPdfAsk((q) => q.slice(1)); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>რა არის ეს PDF?{pdfAsk[0] ? ` · ${pdfAsk[0].name}` : ""}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Button
+              size="lg"
+              className="h-auto py-3 flex-col items-start text-left"
+              onClick={() => { setIncomingSketch(pdfAsk[0]); setPdfAsk((q) => q.slice(1)); }}
+            >
+              <span className="font-semibold">ქეთის ესკიზი</span>
+              <span className="text-xs font-normal opacity-80">შეკვეთის ბარათები — ზომა, ფერი, რაოდენობა; პრინტის ზომას AI დაითვლის</span>
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="h-auto py-3 flex-col items-start text-left"
+              onClick={() => { const f = pdfAsk[0]; setPdfAsk((q) => q.slice(1)); if (f) setPdfQueue((q) => [...q, f]); }}
+            >
+              <span className="font-semibold">ნახატები</span>
+              <span className="text-xs font-normal opacity-80">PDF-ის ყოველი ნახატი ცალკე ჩავა რიგში, თავისი ზომით</span>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {pdfQueue.length > 0 && (
         <DtfPdfDialog

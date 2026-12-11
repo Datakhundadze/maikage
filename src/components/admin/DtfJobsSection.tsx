@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Check, FileText, Plus, Trash2 } from "lucide-react";
+import { Check, Plus, Trash2 } from "lucide-react";
 import { thumbPath, type DtfItem } from "@/lib/dtf/dtf";
 import { PLACEMENT_LABEL, SIDE_LABEL, jobItems, jobTitle, jobUrls, listJobs, updateJob, type DtfJob } from "@/lib/dtf/sketch";
 import DtfAddImageDialog from "@/components/admin/DtfAddImageDialog";
@@ -20,11 +20,14 @@ interface Props {
   reloadKey?: number;
   /** a print was added to the queue */
   onQueueChanged?: () => void;
+  /** ONE UPLOAD (2026-12-11): a sketch PDF picked with the page's single upload button. */
+  incomingSketch?: File | null;
+  onIncomingConsumed?: () => void;
 }
 
 interface Attach { job: DtfJob; si: number; key: string; width: number; qty: number; label: string; file: File }
 
-export default function DtfJobsSection({ reloadKey, onQueueChanged }: Props) {
+export default function DtfJobsSection({ reloadKey, onQueueChanged, incomingSketch, onIncomingConsumed }: Props) {
   const { toast } = useToast();
   const [jobs, setJobs] = useState<DtfJob[]>([]);
   const [items, setItems] = useState<DtfItem[]>([]);
@@ -32,7 +35,6 @@ export default function DtfJobsSection({ reloadKey, onQueueChanged }: Props) {
   const [loading, setLoading] = useState(true);
   const [sketchFile, setSketchFile] = useState<File | null>(null);
   const [attach, setAttach] = useState<Attach | null>(null);
-  const pdfRef = useRef<HTMLInputElement>(null);
   const imgRef = useRef<HTMLInputElement>(null);
   const target = useRef<Omit<Attach, "file"> | null>(null);
 
@@ -50,6 +52,11 @@ export default function DtfJobsSection({ reloadKey, onQueueChanged }: Props) {
     }
   }, [toast]);
   useEffect(() => { load(); }, [load, reloadKey]);
+  useEffect(() => {
+    if (!incomingSketch) return;
+    setSketchFile(incomingSketch);
+    onIncomingConsumed?.();
+  }, [incomingSketch, onIncomingConsumed]);
 
   async function setStatus(j: DtfJob, status: DtfJob["status"]) {
     try {
@@ -64,11 +71,6 @@ export default function DtfJobsSection({ reloadKey, onQueueChanged }: Props) {
     <div className="rounded-lg border border-border">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border bg-muted/30">
         <span className="text-sm font-medium mr-auto">ესკიზები — {jobs.length} შეკვეთა</span>
-        <input ref={pdfRef} type="file" accept="application/pdf,.pdf" className="hidden"
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) setSketchFile(f); e.target.value = ""; }} />
-        <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => pdfRef.current?.click()}>
-          <FileText className="h-3.5 w-3.5" /> ესკიზის ატვირთვა (PDF)
-        </Button>
       </div>
       <input ref={imgRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
         onChange={(e) => {
@@ -80,7 +82,7 @@ export default function DtfJobsSection({ reloadKey, onQueueChanged }: Props) {
       {loading ? (
         <p className="p-3 text-sm text-muted-foreground">იტვირთება…</p>
       ) : jobs.length === 0 ? (
-        <p className="p-3 text-sm text-muted-foreground">ღია ესკიზი არ არის. ქეთის PDF ატვირთე — AI დაყოფს შეკვეთებად და პრინტის ზომებს თვითონ დაითვლის.</p>
+        <p className="p-3 text-sm text-muted-foreground">ღია ესკიზი არ არის. ქეთის PDF ზედა ღილაკით „ატვირთვა" ატვირთე და აირჩიე „ქეთის ესკიზი" — AI დაყოფს შეკვეთებად და პრინტის ზომებს თვითონ დაითვლის.</p>
       ) : (
         <div className="grid gap-3 p-3 md:grid-cols-2">
           {jobs.map((j) => {
