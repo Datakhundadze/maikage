@@ -25,6 +25,36 @@ const GARMENT_PRODUCTS = new Set(["T-Shirt", "Hoodie", "Tote Bag", "Apron", "Spo
 /** Cap: the shop prints ~7–8 cm wide whatever the site placement (David 2026-11-04). */
 export const CAP_PRINT_CM = 7.5;
 
+/**
+ * PAID SIZE = A4 (owner 2026-12-11): the site sells the A4 print (A3 is not
+ * orderable there), yet a design filling the zone came out A3 (28 cm). The
+ * print is now capped at what was paid, by the design's proportion:
+ *   square-ish (long/short ≤ SQUARE_RATIO) → up to 25 × 25 cm;
+ *   portrait → within 21 × 29.7 cm (A4);
+ *   landscape → within 28 × 21 cm (A4 turned, 29.7 limited by the 28 cm film).
+ * Smaller designs (chest logos, small text) are untouched — only the maximum moves.
+ */
+export const A4_SQUARE_CM = 25;
+export const A4_SHORT_CM = 21;
+export const A4_LONG_CM = 29.7;
+export const SQUARE_RATIO = 1.2;
+
+export function paidA4Box(widthCm: number, heightCm: number): { maxW: number; maxH: number } {
+  const long = Math.max(widthCm, heightCm), short = Math.min(widthCm, heightCm);
+  if (short > 0 && long / short <= SQUARE_RATIO) return { maxW: A4_SQUARE_CM, maxH: A4_SQUARE_CM };
+  return heightCm > widthCm
+    ? { maxW: A4_SHORT_CM, maxH: A4_LONG_CM }
+    : { maxW: Math.min(A4_LONG_CM, MAX_WIDTH_CM), maxH: A4_SHORT_CM };
+}
+
+function capToPaidA4(size: PhysicalSize): PhysicalSize {
+  const w = (size.widthPx / PRINT_DPI) * 2.54;
+  const h = (size.heightPx / PRINT_DPI) * 2.54;
+  const { maxW, maxH } = paidA4Box(w, h);
+  const k = Math.min(1, maxW / w, maxH / h);
+  return k < 1 ? toSize(w * k, h * k) : size;
+}
+
 /** Kids garments print "slightly smaller" (David 2026-11-04): 85 % of the adult size. */
 export const KIDS_SCALE = 0.85;
 
@@ -61,7 +91,8 @@ export function physicalSizeForItem(
     return toSize(fw * k, fh * k);
   }
   if (!product || !GARMENT_PRODUCTS.has(product)) return null;
-  const adult = physicalSizeFromZoneFraction(fw, fh);
+  const zone = physicalSizeFromZoneFraction(fw, fh);
+  const adult = zone ? capToPaidA4(zone) : zone;
   if (!adult || !isKidsGarment(subProduct)) return adult;
   const wCm = (adult.widthPx / PRINT_DPI) * 2.54 * KIDS_SCALE;
   const hCm = (adult.heightPx / PRINT_DPI) * 2.54 * KIDS_SCALE;

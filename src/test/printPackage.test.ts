@@ -163,8 +163,8 @@ describe("kids and cap sizes (David 2026-11-04)", () => {
   it("kids garment prints slightly smaller than adult", () => {
     const adult = physicalSizeForItem("T-Shirt", "GILDAN", 1, 1)!;
     const kids = physicalSizeForItem("T-Shirt", "GILDAN KIDS", 1, 1)!;
-    expect(adult.widthCm).toBe(28);
-    expect(kids.widthCm).toBe(24);
+    expect(adult.widthCm).toBe(25); // paid A4, square → 25 cm (owner 2026-12-11)
+    expect(kids.widthCm).toBe(21.5);
     expect(kids.widthPx).toBeLessThan(adult.widthPx);
   });
   it("cap is ~7.5 cm on the longer side regardless of placement", () => {
@@ -198,5 +198,27 @@ describe("download file name", () => {
   });
   it("falls back to the order number when the name is empty", () => {
     expect(packageBaseName({ first_name: " ", last_name: "" }, "AB12CD34")).toBe("maika-AB12CD34");
+  });
+});
+
+describe("paid A4 cap (owner 2026-12-11)", () => {
+  it("square design filling the zone → 25 × 25, not A3 28", () => {
+    const s = physicalSizeForItem("T-Shirt", "GILDAN", 1, 1)!;
+    expect([s.widthCm, s.heightCm]).toEqual([25, 25]);
+  });
+  it("portrait design → within 21 × 29.7", () => {
+    const s = physicalSizeForItem("Hoodie", "GILDAN Hoodie", 0.73, 1.07)!;
+    expect(s.widthCm).toBeLessThanOrEqual(21);
+    expect(s.heightCm).toBeLessThanOrEqual(29.7);
+    expect(s.heightCm).toBeGreaterThanOrEqual(29);
+  });
+  it("landscape design → within 28 × 21", () => {
+    const s = physicalSizeForItem("T-Shirt", "GILDAN", 1, 0.5)!;
+    expect(s.widthCm).toBeLessThanOrEqual(28);
+    expect(s.heightCm).toBeLessThanOrEqual(21);
+  });
+  it("a chest logo is not enlarged or changed", () => {
+    const z = physicalSizeForItem("T-Shirt", "GILDAN", 0.3, 0.3)!;
+    expect(z.widthCm).toBeLessThan(10);
   });
 });
