@@ -61,6 +61,7 @@ import {
   introLanguage,
   OPERATOR_THREAD_MS,
   operatorClosedMessage,
+  nextOpenPhrase,
   stripLeadingGreeting,
   isBareGreeting,
   pendingInbound,
@@ -72,7 +73,7 @@ import {
   type OutRow,
   type ThreadRow,
 } from "./botReply.ts";
-import { planSketches, type RenderPlan } from "./sketchParse.ts";
+import { planSketches, type RenderPlan, type SketchPlan } from "./sketchParse.ts";
 import { isJpeg, isPng, type RgbaImage } from "./pngDecode.ts";
 import {
   MIN_SKETCH_BUDGET_MS,
@@ -144,6 +145,34 @@ export async function sketchFileRows(
   return rows;
 }
 
+/**
+ * PHOTO STAYS A PHOTO (pure, add-only 2026-12-11): an "extract" plan on a photo
+ * that was already placed as it is in this conversation becomes a plain photo
+ * plan again (same side / size / product), so no print is invented for it.
+ */
+export function keepPlainPhotos(plans: SketchPlan[], plainPaths: Set<string>): SketchPlan[] {
+  return plans.map((p) => {
+    if (p.kind !== "photo" || p.block.extract !== true || !plainPaths.has(p.path)) return p;
+    const { extract: _extract, printColor: _pc, editPrompt: _ep, ...rest } = p.block;
+    return { ...p, block: rest };
+  });
+}
+
+/**
+ * RIGHT DAY (pure, add-only 2026-12-11): any „<day> HH:MM-დან" the model wrote
+ * (დღეს, ხვალ, ორშაბათს … კვირას) becomes the computed next opening
+ * (nextOpenPhrase), so the customer is never told the wrong day.
+ */
+export function fixOpeningDay(text: string, schedule: unknown, now: Date): string {
+  // Only the after-hours schedule has a real next opening; on "sunday" the bot
+  // runs all day and its own texts already name Monday.
+  if (schedule !== "off_hours") return text;
+  const re = /(დღეს|ხვალ|ორშაბათს|სამშაბათს|ოთხშაბათს|ხუთშაბათს|პარასკევს|შაბათს|კვირას),?\s+\d{1,2}:\d{2}-დან/g;
+  if (!re.test(text)) return text;
+  const right = nextOpenPhrase(schedule, now);
+  return text.replace(re, right);
+}
+
 /** 10 s (was 4 s, owner 2026-10-31): people type in many short lines. */
 // Owner 2026-11-16: 10 s → 20 s — a text and a photo 12 s apart got two
 // different answers (two runs). One answer, 20 s after the last message.
@@ -204,7 +233,11 @@ export interface AutoReplyDeps {
    * SKETCH FILES (add-only, owner 2026-11-26): every sketch the bot sent, with
    * the print file's path, for the admin inbox's download buttons.
    */
-  sketchFiles?: { save: (rows: SketchFileRow[]) => Promise<void> };
+  sketchFiles?: {
+    save: (rows: SketchFileRow[]) => Promise<void>;
+    /** Customer photos already placed AS THEY ARE in this conversation (add-only, 2026-12-11). */
+    plainPhotoPaths?: (conversationKey: string) => Promise<string[]>;
+  };
   /**
    * DM orders (orderFlow.ts, add-only 2026-11-01). Absent, or the draft table
    * unreadable → no draft, no order rules for the model: exactly as before.
@@ -474,7 +507,14 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
       if (deps.quickReplies) choices = parseChoices(raw);
       if (deps.sketch) {
         // A photo already taken as a bank receipt is never placed on a product.
-        const plans = planSketches(raw, photos, MAX_SKETCHES_PER_REPLY)
+        // PHOTO STAYS A PHOTO (add-only, 2026-12-11): a customer photo already
+        // placed as it is (a family photo) asked „bigger, on the back" became an
+        // "extract" — GPT then invented a print (a fox on a moon) that was not in
+        // the photo. A photo once placed as is keeps being placed as is.
+        const plainPaths = new Set(deps.sketchFiles?.plainPhotoPaths
+          ? await deps.sketchFiles.plainPhotoPaths(key).catch((): string[] => [])
+          : []);
+        const plans = keepPlainPhotos(planSketches(raw, photos, MAX_SKETCHES_PER_REPLY), plainPaths)
           .filter((p) => !(p.kind === "photo" && receiptPhotos.has(p.path)));
         const wanted = plans.filter((p): p is RenderPlan => p.kind !== "unsupported");
         for (const p of plans) {
@@ -534,6 +574,9 @@ export async function runAutoReply(row: TriggerRow, deps: AutoReplyDeps, extras:
         },
       )];
       if (cardsUnasked) texts = texts.map((t) => withCardsOffer(t, isEnglishReply(t)));
+      // RIGHT DAY (add-only, 2026-12-11): on Thursday night the model wrote
+      // „ორშაბათს 11:00-დან" — the computed next opening replaces any day + time.
+      texts = texts.map((t) => fixOpeningDay(t, schedule, deps.now()));
     }
 
     // INTRO (add-only, owner 2026-11-14): first bot send in this conversation
