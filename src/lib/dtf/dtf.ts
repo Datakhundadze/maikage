@@ -48,6 +48,9 @@ export interface DtfItem {
   /** Sketch job this print belongs to (dtf_jobs, 2026-12-05) and which side / size group. */
   job_id?: string | null;
   job_part?: string | null;
+  /** „სამუშაო დაფა" position, cm from the film's top-left (shared between computers, 2026-12-11) */
+  board_x?: number | null;
+  board_y?: number | null;
 }
 
 export interface DtfPlacement {
@@ -130,10 +133,12 @@ function normalizeItem(r: Record<string, unknown>): DtfItem {
     height_cm: Number(r.height_cm),
     rotation: Number(r.rotation) as DtfRotation,
     qty: Number(r.qty),
+    board_x: r.board_x == null ? null : Number(r.board_x),
+    board_y: r.board_y == null ? null : Number(r.board_y),
   };
 }
 
-export async function updateItem(id: string, patch: Partial<Pick<DtfItem, "width_cm" | "height_cm" | "rotation" | "qty" | "label" | "status" | "notes">>) {
+export async function updateItem(id: string, patch: Partial<Pick<DtfItem, "width_cm" | "height_cm" | "rotation" | "qty" | "label" | "status" | "notes" | "board_x" | "board_y">>) {
   const clean = { ...patch };
   if (clean.width_cm != null) clean.width_cm = round2(clean.width_cm);
   if (clean.height_cm != null) clean.height_cm = round2(clean.height_cm);
@@ -150,7 +155,7 @@ export async function updateItem(id: string, patch: Partial<Pick<DtfItem, "width
  * „DTF რიგში" updates in place. Removing a copy only archives it (the shared
  * file stays), as for any queue item.
  */
-export async function duplicateItem(it: DtfItem): Promise<DtfItem> {
+export async function duplicateItem(it: DtfItem, at?: { x: number; y: number }): Promise<DtfItem> {
   const { data, error } = await db
     .from("dtf_items")
     .insert({
@@ -169,11 +174,35 @@ export async function duplicateItem(it: DtfItem): Promise<DtfItem> {
       notes: it.notes,
       job_id: it.job_id ?? null,
       job_part: it.job_part ?? null,
+      board_x: at ? round2(at.x) : null,
+      board_y: at ? round2(at.y) : null,
     })
     .select("*")
     .single();
   if (error) throw error;
   return normalizeItem(data);
+}
+
+/**
+ * Live updates (owner 2026-12-11: upload on one computer, correct on another):
+ * any change to the queue, sketch cards or sheets calls `onChange` (debounced),
+ * for this computer's own writes too. Returns the unsubscribe function.
+ */
+export function subscribeDtfChanges(onChange: () => void, debounceMs = 700): () => void {
+  let t: ReturnType<typeof setTimeout> | null = null;
+  const fire = () => {
+    if (t) clearTimeout(t);
+    t = setTimeout(onChange, debounceMs);
+  };
+  const ch = supabase.channel(`dtf-sync-${Math.random().toString(36).slice(2)}`);
+  for (const table of ["dtf_items", "dtf_jobs", "dtf_sheets"]) {
+    ch.on("postgres_changes" as never, { event: "*", schema: "public", table } as never, fire);
+  }
+  ch.subscribe();
+  return () => {
+    if (t) clearTimeout(t);
+    supabase.removeChannel(ch);
+  };
 }
 
 export async function signedUrls(paths: string[], seconds = 3600): Promise<Record<string, string>> {

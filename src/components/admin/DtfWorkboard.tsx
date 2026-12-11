@@ -27,6 +27,7 @@ import { flowLayout, fitProportional, type BoardPos } from "@/lib/dtf/workboardL
 const CHECKER = "repeating-conic-gradient(#8f96a0 0% 25%, #a7adb6 0% 50%) 50% / 12px 12px";
 const BOARD_PAD_CM = 2;
 const r1 = (v: number) => Math.round(v * 10) / 10;
+/** board positions used to live in this browser only (11.12 morning) — read as a fallback */
 const POS_KEY = "maika-dtf-board-pos";
 
 interface Props {
@@ -51,8 +52,11 @@ type Card =
 function loadPos(): Record<string, BoardPos> {
   try { return JSON.parse(localStorage.getItem(POS_KEY) || "{}"); } catch { return {}; }
 }
-function savePos(p: Record<string, BoardPos>) {
-  try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch { /* private mode */ }
+/** positions stored on the items (shared between computers) win over this browser's old ones */
+function savedPositions(items: DtfItem[]): Record<string, BoardPos> {
+  const out = loadPos();
+  for (const it of items) if (it.board_x != null && it.board_y != null) out[it.id] = { x: it.board_x, y: it.board_y };
+  return out;
 }
 
 function boxOf(it: DtfItem) {
@@ -77,14 +81,43 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   // last view (zoom is state; scroll kept here) — reopening restores it
   const view = useRef<{ left: number; top: number } | null>(null);
   const drag = useRef<null | { id: string; mode: "move" | "resize"; sx: number; sy: number; start: BoardPos; w: number; h: number }>(null);
+  // save state for the header: in-flight writes, last failure
+  const [saving, setSaving] = useState(0);
+  const [saveErr, setSaveErr] = useState(false);
+  async function track<T>(p: Promise<T>): Promise<T> {
+    setSaving((n) => n + 1);
+    try {
+      const r = await p;
+      setSaveErr(false);
+      return r;
+    } catch (e) {
+      setSaveErr(true);
+      throw e;
+    } finally {
+      setSaving((n) => n - 1);
+    }
+  }
 
-  // items in → local copy + positions (saved ones kept, new ones flowed in)
+  // items in (first open, or a change from this or another computer) → local
+  // copy + positions (saved ones kept, new ones flowed in). Not while a file is
+  // being dragged: that update is applied when the drag ends.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const syncLater = useRef(false);
+  const applyItems = useCallback((list: DtfItem[]) => {
+    setLocal(list);
+    setPos(flowLayout(list.map((it) => ({ id: it.id, ...boxOf(it) })), savedPositions(list), SHEET_WIDTH_CM));
+  }, []);
   useEffect(() => {
     if (!open) return;
-    setLocal(items);
-    const saved = loadPos();
-    setPos(flowLayout(items.map((it) => ({ id: it.id, ...boxOf(it) })), saved, SHEET_WIDTH_CM));
-  }, [open, items]);
+    if (drag.current) { syncLater.current = true; return; }
+    applyItems(items);
+  }, [open, items, applyItems]);
+  // sketches only need refetching when the set of orders / sketch cards changes
+  const sketchKey = useMemo(
+    () => Array.from(new Set(items.map((i) => `${i.order_id ?? ""}|${i.job_id ?? ""}`))).sort().join(","),
+    [items],
+  );
 
   // sketches: site orders (mockups) + Keti's sketch cards
   useEffect(() => {
@@ -92,7 +125,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     let alive = true;
     (async () => {
       try {
-        const [o, js] = await Promise.all([ordersForDtfItems(items), listJobs()]);
+        const [o, js] = await Promise.all([ordersForDtfItems(itemsRef.current), listJobs()]);
         if (!alive) return;
         setOrders(o);
         setJobs(js);
@@ -102,7 +135,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
       }
     })();
     return () => { alive = false; };
-  }, [open, items, toast]);
+  }, [open, sketchKey, toast]);
 
   const cards = useMemo<Card[]>(() => {
     const byKey = new Map<string, Card>();
@@ -192,12 +225,11 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     const src = local.find((x) => x.id === srcId);
     if (!src) { toast({ title: "დაკოპირებული ფაილი რიგში აღარ არის" }); setClip(null); return; }
     try {
-      const copy = await duplicateItem(src);
       pasteN.current += 1;
       const base = pos[src.id] ?? { x: 0, y: 0 };
-      const next = { ...pos, [copy.id]: { x: r1(base.x + pasteN.current), y: r1(base.y + pasteN.current) } };
-      savePos(next);
-      setPos(next);
+      const at = { x: r1(base.x + pasteN.current), y: r1(base.y + pasteN.current) };
+      const copy = await track(duplicateItem(src, at));
+      setPos((p) => ({ ...p, [copy.id]: at }));
       setLocal((ls) => [...ls, copy]);
       setSel(copy.id);
       onChanged();
@@ -266,17 +298,19 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     drag.current = null;
     if (!d) return;
     if (d.mode === "move") {
-      setPos((p) => { savePos(p); return p; });
+      const p = pos[d.id];
+      if (p && (p.x !== d.start.x || p.y !== d.start.y)) await persist(d.id, { board_x: p.x, board_y: p.y });
     } else {
       const it = local.find((x) => x.id === d.id);
       if (it) await persist(it.id, { width_cm: r1(it.width_cm), height_cm: r1(it.height_cm) });
     }
+    if (syncLater.current) { syncLater.current = false; applyItems(itemsRef.current); }
   };
 
-  async function persist(id: string, patch: Partial<Pick<DtfItem, "width_cm" | "height_cm" | "rotation" | "qty">>) {
+  async function persist(id: string, patch: Partial<Pick<DtfItem, "width_cm" | "height_cm" | "rotation" | "qty" | "board_x" | "board_y">>) {
     setLocal((ls) => ls.map((x) => (x.id === id ? { ...x, ...patch } : x)));
     try {
-      await updateItem(id, patch);
+      await track(updateItem(id, patch));
       onChanged();
     } catch (e) {
       toast({ title: "ვერ შეინახა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
@@ -306,6 +340,12 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
       <DialogContent className="max-w-none w-screen h-screen p-0 gap-0 flex flex-col [&>button]:hidden">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border">
           <DialogTitle className="text-base mr-2">სამუშაო დაფა — {local.length} ფაილი</DialogTitle>
+          <span
+            className={`text-xs mr-2 ${saveErr ? "text-destructive" : "text-muted-foreground"}`}
+            title="ყველა ცვლილება თავისით ინახება საიტზე და სხვა კომპიუტერზეც ჩანს"
+          >
+            {saving > 0 ? "ინახება…" : saveErr ? "ვერ შეინახა — სცადე თავიდან" : "შენახულია ✓"}
+          </span>
           {selected && selBox && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="max-w-56 truncate font-medium">{selected.label}</span>

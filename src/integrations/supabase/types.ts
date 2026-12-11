@@ -615,6 +615,8 @@ export type Database = {
       }
       dtf_items: {
         Row: {
+          board_x: number | null
+          board_y: number | null
           created_at: string
           created_by: string | null
           file_path: string
@@ -638,6 +640,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          board_x?: number | null
+          board_y?: number | null
           created_at?: string
           created_by?: string | null
           file_path: string
@@ -660,6 +664,8 @@ export type Database = {
           width_px?: number | null
         }
         Update: {
+          board_x?: number | null
+          board_y?: number | null
           created_at?: string
           created_by?: string | null
           file_path?: string
