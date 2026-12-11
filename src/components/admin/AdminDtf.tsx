@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { RotateCw, Upload, LayoutGrid, Send, Trash2, RefreshCw, Undo2, ClipboardList, PanelsLeftRight } from "lucide-react";
 import {
+  subscribeDtfChanges,
   DEFAULT_GAP_MM,
   MIN_GOOD_DPI,
   SHEET_MAX_LENGTH_CM,
@@ -82,28 +83,43 @@ export default function AdminDtf() {
   const [press, setPress] = useState<{ sheets: DtfSheet[]; title: string } | null>(null);
   const [pressDay, setPressDay] = useState<string>("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // signed thumbnail URLs are reused for 45 min, so a live refresh does not
+  // reload every picture on the page / board
+  const urlCache = useRef<Record<string, { url: string; at: number }>>({});
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent === true;
+    if (!silent) setLoading(true);
     try {
       const [q, s] = await Promise.all([listQueue(), listSheets(80)]);
       setItems(q);
       setSheets(s);
       // thumbnails first; items without one (older rows) fall back to the full file
-      const thumbs = await signedUrls(q.map((i) => thumbPath(i.file_path)));
-      const missing = q.filter((i) => !thumbs[thumbPath(i.file_path)]).map((i) => i.file_path);
-      const full = missing.length ? await signedUrls(missing) : {};
+      const now = Date.now();
+      const fresh = (p: string) => { const c = urlCache.current[p]; return c && now - c.at < 45 * 60_000 ? c.url : undefined; };
+      const need = Array.from(new Set(q.map((i) => i.file_path).filter((p) => !fresh(p))));
+      if (need.length) {
+        const thumbs = await signedUrls(need.map(thumbPath));
+        const missing = need.filter((p) => !thumbs[thumbPath(p)]);
+        const full = missing.length ? await signedUrls(missing) : {};
+        for (const p of need) {
+          const u = thumbs[thumbPath(p)] ?? full[p];
+          if (u) urlCache.current[p] = { url: u, at: now };
+        }
+      }
       const map: Record<string, string> = {};
-      for (const i of q) map[i.file_path] = thumbs[thumbPath(i.file_path)] ?? full[i.file_path];
+      for (const i of q) map[i.file_path] = fresh(i.file_path) as string;
       setUrls(map);
       setJobsKey((k) => k + 1);
     } catch (e) {
-      toast({ title: "DTF რიგი ვერ ჩაიტვირთა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      if (!silent) toast({ title: "DTF რიგი ვერ ჩაიტვირთა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [toast]);
 
   useEffect(() => { load(); }, [load]);
+  // another computer (or the shop-PC agent) changed something → refresh quietly
+  useEffect(() => subscribeDtfChanges(() => load({ silent: true })), [load]);
 
   // any edit invalidates the layout preview
   const patchLocal = (id: string, patch: Partial<DtfItem>) => {
@@ -224,7 +240,7 @@ export default function AdminDtf() {
         <Button size="default" className="gap-1.5" disabled={!!busy} onClick={() => fileRef.current?.click()}>
           <Upload className="h-4 w-4" /> ატვირთვა — სურათი, ნახატების PDF ან ქეთის ესკიზი
         </Button>
-        <Button variant="ghost" size="sm" className="gap-1.5" onClick={load} disabled={loading}>
+        <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => load()} disabled={loading}>
           <RefreshCw className="h-4 w-4" /> განახლება
         </Button>
       </div>

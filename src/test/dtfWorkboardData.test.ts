@@ -15,10 +15,16 @@ vi.mock("@/integrations/supabase/client", () => {
     b.single = () => Promise.resolve({ data: { id: "new-id", created_at: "x", sheet_id: null, ...payload }, error: null });
     return b;
   };
-  return { supabase: { from: () => builder(), storage: { from: () => ({}) } } };
+  const ch = {
+    handlers: [] as (() => void)[],
+    on(_e: unknown, _f: unknown, cb: () => void) { ch.handlers.push(cb); return ch; },
+    subscribe() { return ch; },
+  };
+  (globalThis as Record<string, unknown>).__dtfChannel = ch;
+  return { supabase: { from: () => builder(), storage: { from: () => ({}) }, channel: () => ch, removeChannel: vi.fn() } };
 });
 
-import { duplicateItem, DTF_PRODUCTS, type DtfItem } from "@/lib/dtf/dtf";
+import { duplicateItem, DTF_PRODUCTS, subscribeDtfChanges, type DtfItem } from "@/lib/dtf/dtf";
 import { ordersForDtfItems } from "@/lib/dtf/workboard";
 
 const item = (p: Partial<DtfItem>): DtfItem => ({
@@ -42,6 +48,35 @@ describe("duplicateItem (board copy / paste)", () => {
   it("keeps the source and sketch link of a non-order item", async () => {
     await duplicateItem(item({ source: "social", order_id: null, job_id: "j1", job_part: "front:0" }));
     expect(state.inserted[0]).toMatchObject({ source: "social", job_id: "j1", job_part: "front:0" });
+  });
+});
+
+describe("board position is stored on the item", () => {
+  it("a pasted copy is saved at its board position", async () => {
+    await duplicateItem(item({}), { x: 3.456, y: 7 });
+    expect(state.inserted[0]).toMatchObject({ board_x: 3.46, board_y: 7 });
+  });
+  it("without a position the copy is flowed in by the board", async () => {
+    await duplicateItem(item({}));
+    expect(state.inserted[0]).toMatchObject({ board_x: null, board_y: null });
+  });
+});
+
+describe("subscribeDtfChanges", () => {
+  it("listens to items, sketch cards and sheets; a burst of changes refreshes once", () => {
+    vi.useFakeTimers();
+    const ch = (globalThis as Record<string, unknown>).__dtfChannel as { handlers: (() => void)[] };
+    ch.handlers.length = 0;
+    const cb = vi.fn();
+    const off = subscribeDtfChanges(cb, 500);
+    expect(ch.handlers).toHaveLength(3);
+    ch.handlers[0](); ch.handlers[1](); ch.handlers[0]();
+    vi.advanceTimersByTime(499);
+    expect(cb).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(cb).toHaveBeenCalledTimes(1);
+    off();
+    vi.useRealTimers();
   });
 });
 
