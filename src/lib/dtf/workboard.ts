@@ -1,0 +1,110 @@
+// Data for the „სამუშაო დაფა" right half (2026-12-11): the real sketch of every
+// site order in the queue (front / back mockups, garment, model, colour, size)
+// and the sketch page of Keti's PDF cards.
+
+import { supabase } from "@/integrations/supabase/client";
+import { signedUrls, type DtfItem } from "@/lib/dtf/dtf";
+import type { DtfJob } from "@/lib/dtf/sketch";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+const PRODUCT_KA: Record<string, string> = {
+  "T-Shirt": "მაისური",
+  Hoodie: "ჰუდი",
+  "Tote Bag": "ჩანთა",
+  Apron: "წინსაფარი",
+  Sport: "სპორტული ფორმა",
+  Cap: "კეპი",
+};
+
+export interface DtfOrderUnit {
+  product: string;
+  model: string | null;
+  color: string | null;
+  size: string | null;
+  count: number;
+  front: string | null;
+  back: string | null;
+  printSides: string | null;
+}
+
+export interface DtfOrderInfo {
+  id: string;
+  cart_id: string | null;
+  name: string;
+  units: DtfOrderUnit[];
+}
+
+interface Row {
+  id: string;
+  cart_id: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  product: string;
+  sub_product: string | null;
+  color: string | null;
+  size: string | null;
+  front_mockup_url: string | null;
+  back_mockup_url: string | null;
+  transparent_image_url: string | null;
+  back_transparent_image_url: string | null;
+}
+
+/** order_id → its order (the whole cart), for every queue item that came from a site order. */
+export async function ordersForDtfItems(items: DtfItem[]): Promise<Record<string, DtfOrderInfo>> {
+  const ids = Array.from(new Set(items.filter((i) => i.source === "order" && i.order_id).map((i) => i.order_id as string)));
+  if (!ids.length) return {};
+  const cols = "id, cart_id, first_name, last_name, product, sub_product, color, size, front_mockup_url, back_mockup_url, transparent_image_url, back_transparent_image_url";
+  const { data, error } = await db.from("orders").select(cols).in("id", ids);
+  if (error) throw error;
+  const own = (data ?? []) as Row[];
+  const carts = Array.from(new Set(own.map((r) => r.cart_id).filter((c): c is string => !!c)));
+  let all = own;
+  if (carts.length) {
+    const { data: cartRows, error: cErr } = await db.from("orders").select(cols).in("cart_id", carts);
+    if (cErr) throw cErr;
+    const seen = new Set(own.map((r) => r.id));
+    all = [...own, ...((cartRows ?? []) as Row[]).filter((r) => !seen.has(r.id))];
+  }
+  const groups = new Map<string, Row[]>();
+  for (const r of all) {
+    const k = r.cart_id ?? r.id;
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  const out: Record<string, DtfOrderInfo> = {};
+  for (const r of own) {
+    const k = r.cart_id ?? r.id;
+    const rows = groups.get(k) ?? [r];
+    const units = new Map<string, DtfOrderUnit>();
+    for (const x of rows) {
+      const key = [x.product, x.sub_product, x.color, x.size, x.front_mockup_url, x.back_mockup_url].join("|");
+      const u = units.get(key);
+      if (u) { u.count++; continue; }
+      units.set(key, {
+        product: PRODUCT_KA[x.product] ?? x.product,
+        model: x.sub_product,
+        color: x.color,
+        size: x.size,
+        count: 1,
+        front: x.front_mockup_url,
+        back: x.back_mockup_url,
+        printSides: [x.transparent_image_url ? "წინ" : null, x.back_transparent_image_url ? "ზურგზე" : null].filter(Boolean).join(" + ") || null,
+      });
+    }
+    out[r.id] = {
+      id: r.id,
+      cart_id: r.cart_id,
+      name: `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim() || "შეკვეთა",
+      units: Array.from(units.values()),
+    };
+  }
+  return out;
+}
+
+/** sketch_path → signed URL for Keti's sketch cards. */
+export async function sketchUrlsForJobs(jobs: DtfJob[]): Promise<Record<string, string>> {
+  const paths = jobs.map((j) => j.sketch_path).filter((p): p is string => !!p);
+  if (!paths.length) return {};
+  return signedUrls(paths).catch(() => ({}));
+}

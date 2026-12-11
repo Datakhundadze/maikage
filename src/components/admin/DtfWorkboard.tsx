@@ -1,0 +1,416 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { LayoutGrid, Lock, Maximize, RotateCw, Unlock, X, ZoomIn, ZoomOut } from "lucide-react";
+import { SHEET_WIDTH_CM, updateItem, type DtfItem, type DtfRotation } from "@/lib/dtf/dtf";
+import { PRODUCT_LABEL, SIDE_LABEL, jobTitle, listJobs, sizesText, type DtfJob } from "@/lib/dtf/sketch";
+import { ordersForDtfItems, sketchUrlsForJobs, type DtfOrderInfo } from "@/lib/dtf/workboard";
+import { flowLayout, fitProportional, type BoardPos } from "@/lib/dtf/workboardLayout";
+
+// „სამუშაო დაფა" (owner 2026-12-11): before „ჩალაგება", every file in the
+// queue on a Corel-like board (left half) next to every order's sketch with
+// garment size and details (right half), so a print size is checked against
+// the real order and changed in place.
+//   • drag a file to move it (board position is only for working — „ჩალაგება"
+//     packs the sheet itself); the corner handle resizes keeping proportions;
+//   • W / H fields (lock), 90° turn, copies — saved to the queue at once;
+//   • zoom: mouse wheel (towards the cursor) or + / − / fit in the corner;
+//   • clicking a file highlights its sketch and the other way round.
+
+const CHECKER = "repeating-conic-gradient(#8f96a0 0% 25%, #a7adb6 0% 50%) 50% / 12px 12px";
+const BOARD_PAD_CM = 2;
+const r1 = (v: number) => Math.round(v * 10) / 10;
+const POS_KEY = "maika-dtf-board-pos";
+
+interface Props {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  items: DtfItem[];
+  /** file_path → image URL (thumbs) */
+  urls: Record<string, string>;
+  /** queue changed (size / rotation / copies) */
+  onChanged: () => void;
+  /** close the board and run „ჩალაგება" */
+  onPack: () => void;
+}
+
+type Card =
+  | { kind: "order"; key: string; info: DtfOrderInfo; items: DtfItem[] }
+  | { kind: "job"; key: string; job: DtfJob; items: DtfItem[] }
+  | { kind: "other"; key: string; items: DtfItem[] };
+
+function loadPos(): Record<string, BoardPos> {
+  try { return JSON.parse(localStorage.getItem(POS_KEY) || "{}"); } catch { return {}; }
+}
+function savePos(p: Record<string, BoardPos>) {
+  try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch { /* private mode */ }
+}
+
+function boxOf(it: DtfItem) {
+  const turned = it.rotation === 90 || it.rotation === 270;
+  return { w: turned ? it.height_cm : it.width_cm, h: turned ? it.width_cm : it.height_cm };
+}
+
+export default function DtfWorkboard({ open, onOpenChange, items, urls, onChanged, onPack }: Props) {
+  const { toast } = useToast();
+  const [local, setLocal] = useState<DtfItem[]>(items);
+  const [pos, setPos] = useState<Record<string, BoardPos>>({});
+  const [scale, setScale] = useState(14); // px per cm
+  const [sel, setSel] = useState<string | null>(null);
+  const [lock, setLock] = useState(true);
+  const [orders, setOrders] = useState<Record<string, DtfOrderInfo>>({});
+  const [jobs, setJobs] = useState<DtfJob[]>([]);
+  const [jobUrls, setJobUrls] = useState<Record<string, string>>({});
+  const boardRef = useRef<HTMLDivElement>(null);
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const drag = useRef<null | { id: string; mode: "move" | "resize"; sx: number; sy: number; start: BoardPos; w: number; h: number }>(null);
+
+  // items in → local copy + positions (saved ones kept, new ones flowed in)
+  useEffect(() => {
+    if (!open) return;
+    setLocal(items);
+    const saved = loadPos();
+    setPos(flowLayout(items.map((it) => ({ id: it.id, ...boxOf(it) })), saved, SHEET_WIDTH_CM));
+  }, [open, items]);
+
+  // sketches: site orders (mockups) + Keti's sketch cards
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    (async () => {
+      try {
+        const [o, js] = await Promise.all([ordersForDtfItems(items), listJobs()]);
+        if (!alive) return;
+        setOrders(o);
+        setJobs(js);
+        setJobUrls(await sketchUrlsForJobs(js));
+      } catch (e) {
+        toast({ title: "ესკიზები ვერ ჩაიტვირთა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      }
+    })();
+    return () => { alive = false; };
+  }, [open, items, toast]);
+
+  const cards = useMemo<Card[]>(() => {
+    const byKey = new Map<string, Card>();
+    for (const it of local) {
+      if (it.source === "order" && it.order_id && orders[it.order_id]) {
+        const info = orders[it.order_id];
+        const key = `o:${info.cart_id ?? info.id}`;
+        const c = byKey.get(key) as Extract<Card, { kind: "order" }> | undefined;
+        if (c) c.items.push(it);
+        else byKey.set(key, { kind: "order", key, info, items: [it] });
+      } else if (it.job_id && jobs.some((j) => j.id === it.job_id)) {
+        const key = `j:${it.job_id}`;
+        const c = byKey.get(key) as Extract<Card, { kind: "job" }> | undefined;
+        if (c) c.items.push(it);
+        else byKey.set(key, { kind: "job", key, job: jobs.find((j) => j.id === it.job_id)!, items: [it] });
+      } else {
+        byKey.set(`i:${it.id}`, { kind: "other", key: `i:${it.id}`, items: [it] });
+      }
+    }
+    return Array.from(byKey.values());
+  }, [local, orders, jobs]);
+
+  const cardOf = useCallback((id: string) => cards.find((c) => c.items.some((i) => i.id === id))?.key ?? null, [cards]);
+
+  const selectItem = (id: string | null) => {
+    setSel(id);
+    const k = id ? cardOf(id) : null;
+    if (k) cardRefs.current[k]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  const boardH = useMemo(() => {
+    let max = 30;
+    for (const it of local) {
+      const p = pos[it.id];
+      if (p) max = Math.max(max, p.y + boxOf(it).h);
+    }
+    return max + BOARD_PAD_CM * 4;
+  }, [local, pos]);
+
+  // ── zoom ────────────────────────────────────────────────────────────────
+  const zoomBy = (f: number, cx?: number, cy?: number) => {
+    const el = boardRef.current;
+    setScale((s) => {
+      const next = Math.min(60, Math.max(3, s * f));
+      if (el && cx !== undefined && cy !== undefined) {
+        const r = el.getBoundingClientRect();
+        const ox = cx - r.left + el.scrollLeft, oy = cy - r.top + el.scrollTop;
+        requestAnimationFrame(() => {
+          el.scrollLeft = (ox * next) / s - (cx - r.left);
+          el.scrollTop = (oy * next) / s - (cy - r.top);
+        });
+      }
+      return next;
+    });
+  };
+  const fit = () => {
+    const el = boardRef.current;
+    if (!el) return;
+    setScale(Math.max(3, Math.min(60, (el.clientWidth - 24) / (SHEET_WIDTH_CM + BOARD_PAD_CM * 2))));
+  };
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el || !open) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX, e.clientY);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [open]);
+  useEffect(() => { if (open) setTimeout(fit, 50); }, [open]);
+
+  // ── drag / resize ───────────────────────────────────────────────────────
+  const onDown = (e: React.PointerEvent, it: DtfItem, mode: "move" | "resize") => {
+    e.stopPropagation();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    selectItem(it.id);
+    const b = boxOf(it);
+    drag.current = { id: it.id, mode, sx: e.clientX, sy: e.clientY, start: pos[it.id] ?? { x: 0, y: 0 }, w: b.w, h: b.h };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = (e.clientX - d.sx) / scale, dy = (e.clientY - d.sy) / scale;
+    if (d.mode === "move") {
+      setPos((p) => ({ ...p, [d.id]: { x: r1(Math.max(-BOARD_PAD_CM, d.start.x + dx)), y: r1(Math.max(-BOARD_PAD_CM, d.start.y + dy)) } }));
+    } else {
+      const nw = Math.max(1, d.w + dx);
+      const { w, h } = fitProportional(d.w, d.h, nw);
+      setLocal((ls) => ls.map((x) => (x.id === d.id ? withBox(x, w, h) : x)));
+    }
+  };
+  const onUp = async () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    if (d.mode === "move") {
+      setPos((p) => { savePos(p); return p; });
+    } else {
+      const it = local.find((x) => x.id === d.id);
+      if (it) await persist(it.id, { width_cm: r1(it.width_cm), height_cm: r1(it.height_cm) });
+    }
+  };
+
+  async function persist(id: string, patch: Partial<Pick<DtfItem, "width_cm" | "height_cm" | "rotation" | "qty">>) {
+    setLocal((ls) => ls.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    try {
+      await updateItem(id, patch);
+      onChanged();
+    } catch (e) {
+      toast({ title: "ვერ შეინახა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    }
+  }
+
+  const selected = local.find((x) => x.id === sel) ?? null;
+  const selBox = selected ? boxOf(selected) : null;
+
+  function setW(v: number) {
+    if (!selected || !(v > 0)) return;
+    const b = boxOf(selected);
+    const nb = lock ? fitProportional(b.w, b.h, v) : { w: v, h: b.h };
+    const next = withBox(selected, nb.w, nb.h);
+    persist(selected.id, { width_cm: r1(next.width_cm), height_cm: r1(next.height_cm) });
+  }
+  function setH(v: number) {
+    if (!selected || !(v > 0)) return;
+    const b = boxOf(selected);
+    const nb = lock ? { w: (b.w * v) / b.h, h: v } : { w: b.w, h: v };
+    const next = withBox(selected, nb.w, nb.h);
+    persist(selected.id, { width_cm: r1(next.width_cm), height_cm: r1(next.height_cm) });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-none w-screen h-screen p-0 gap-0 flex flex-col [&>button]:hidden">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border">
+          <DialogTitle className="text-base mr-2">სამუშაო დაფა — {local.length} ფაილი</DialogTitle>
+          {selected && selBox && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="max-w-56 truncate font-medium">{selected.label}</span>
+              <span>სიგანე</span>
+              <Input key={`w${selected.id}${selBox.w}`} defaultValue={r1(selBox.w)} className="h-7 w-16 text-xs"
+                onBlur={(e) => setW(parseFloat(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter") setW(parseFloat((e.target as HTMLInputElement).value)); }} />
+              <Button size="icon" variant="ghost" className="h-7 w-7" title="პროპორციის ჩაკეტვა" onClick={() => setLock((l) => !l)}>
+                {lock ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+              </Button>
+              <span>სიმაღლე</span>
+              <Input key={`h${selected.id}${selBox.h}`} defaultValue={r1(selBox.h)} className="h-7 w-16 text-xs"
+                onBlur={(e) => setH(parseFloat(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter") setH(parseFloat((e.target as HTMLInputElement).value)); }} />
+              <span>სმ</span>
+              <Button size="sm" variant="outline" className="h-7 gap-1 text-xs"
+                onClick={() => persist(selected.id, { rotation: (((selected.rotation + 90) % 360) as DtfRotation) })}>
+                <RotateCw className="h-3.5 w-3.5" /> {selected.rotation}°
+              </Button>
+              <span>ცალი</span>
+              <Input key={`q${selected.id}${selected.qty}`} type="number" min={1} defaultValue={selected.qty} className="h-7 w-14 text-xs"
+                onBlur={(e) => { const q = Math.max(1, parseInt(e.target.value) || 1); if (q !== selected.qty) persist(selected.id, { qty: q }); }} />
+            </div>
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            <Button size="sm" className="gap-1.5" onClick={() => { onOpenChange(false); onPack(); }}>
+              <LayoutGrid className="h-4 w-4" /> ჩალაგება
+            </Button>
+            <Button size="icon" variant="ghost" onClick={() => onOpenChange(false)} title="დახურვა"><X className="h-4 w-4" /></Button>
+          </div>
+        </div>
+
+        <div className="flex-1 min-h-0 grid grid-cols-2">
+          {/* left: the board */}
+          <div className="relative min-h-0 border-r border-border">
+            <div
+              ref={boardRef}
+              className="absolute inset-0 overflow-auto bg-muted/40"
+              onPointerMove={onMove}
+              onPointerUp={onUp}
+              onPointerDown={() => setSel(null)}
+            >
+              <div
+                className="relative m-3 rounded-sm"
+                style={{
+                  width: (SHEET_WIDTH_CM + BOARD_PAD_CM * 2) * scale,
+                  height: (boardH + BOARD_PAD_CM * 2) * scale,
+                }}
+              >
+                {/* the 28 cm film */}
+                <div
+                  className="absolute top-0 bottom-0 bg-background border-x border-dashed border-primary/50"
+                  style={{ left: BOARD_PAD_CM * scale, width: SHEET_WIDTH_CM * scale }}
+                />
+                {local.map((it) => {
+                  const p = pos[it.id] ?? { x: 0, y: 0 };
+                  const b = boxOf(it);
+                  const url = urls[it.file_path];
+                  const isSel = sel === it.id;
+                  const inSelCard = sel && cardOf(sel) === cardOf(it.id);
+                  return (
+                    <div
+                      key={it.id}
+                      className={`absolute cursor-move select-none ${isSel ? "ring-2 ring-primary z-10" : inSelCard ? "ring-1 ring-primary/50" : "ring-1 ring-border"}`}
+                      style={{ left: (p.x + BOARD_PAD_CM) * scale, top: (p.y + BOARD_PAD_CM) * scale, width: b.w * scale, height: b.h * scale, background: CHECKER }}
+                      onPointerDown={(e) => onDown(e, it, "move")}
+                      title={`${it.label ?? ""} · ${r1(b.w)}×${r1(b.h)} სმ · ${it.qty} ცალი`}
+                    >
+                      {url && (
+                        <img
+                          src={url}
+                          alt=""
+                          draggable={false}
+                          className="absolute left-1/2 top-1/2 max-w-none pointer-events-none"
+                          style={{
+                            width: it.width_cm * scale,
+                            height: it.height_cm * scale,
+                            transform: `translate(-50%, -50%) rotate(${it.rotation}deg)`,
+                          }}
+                        />
+                      )}
+                      <span className="absolute left-0 top-0 bg-black/70 text-white text-[10px] px-1 leading-4">
+                        {r1(b.w)}×{r1(b.h)}{it.qty > 1 ? ` ×${it.qty}` : ""}
+                      </span>
+                      {isSel && (
+                        <span
+                          className="absolute -right-1.5 -bottom-1.5 h-3 w-3 bg-primary border border-background cursor-nwse-resize"
+                          onPointerDown={(e) => onDown(e, it, "resize")}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            {/* zoom corner */}
+            <div className="absolute right-3 bottom-3 flex flex-col gap-1 rounded-md border border-border bg-background/95 p-1 shadow">
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => zoomBy(1.25)} title="გადიდება"><ZoomIn className="h-4 w-4" /></Button>
+              <span className="text-[10px] text-center">{Math.round((scale / 14) * 100)}%</span>
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => zoomBy(0.8)} title="დაპატარავება"><ZoomOut className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={fit} title="მთელი სიგანე"><Maximize className="h-4 w-4" /></Button>
+            </div>
+          </div>
+
+          {/* right: the sketches */}
+          <div className="min-h-0 overflow-auto p-3 space-y-3">
+            {cards.length === 0 && <p className="text-sm text-muted-foreground">რიგი ცარიელია.</p>}
+            {cards.map((c) => {
+              const active = sel ? cardOf(sel) === c.key : false;
+              return (
+                <div
+                  key={c.key}
+                  ref={(el) => { cardRefs.current[c.key] = el; }}
+                  className={`rounded-lg border p-3 cursor-pointer ${active ? "border-primary ring-2 ring-primary/40" : "border-border"}`}
+                  onClick={() => setSel(c.items[0]?.id ?? null)}
+                >
+                  {c.kind === "order" && <OrderSketch info={c.info} />}
+                  {c.kind === "job" && <JobSketch job={c.job} url={c.job.sketch_path ? jobUrls[c.job.sketch_path] : undefined} />}
+                  {c.kind === "other" && <p className="text-sm font-medium">{c.items[0].label || "ფაილი"} <span className="text-xs text-muted-foreground">({c.items[0].source === "social" ? "ჩატიდან" : "ატვირთული"} — ესკიზი არ აქვს)</span></p>}
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {c.items.map((it) => {
+                      const b = boxOf(it);
+                      return (
+                        <button
+                          key={it.id}
+                          className={`text-xs rounded border px-1.5 py-0.5 ${sel === it.id ? "border-primary bg-primary/10" : "border-border"}`}
+                          onClick={(e) => { e.stopPropagation(); selectItem(it.id); }}
+                        >
+                          {it.side ? `${SIDE_LABEL[it.side as "front" | "back"] ?? it.side} · ` : ""}{r1(b.w)}×{r1(b.h)} სმ{it.qty > 1 ? ` · ${it.qty} ცალი` : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Same item with a new box (w × h as shown on the board, i.e. after rotation). */
+function withBox(it: DtfItem, w: number, h: number): DtfItem {
+  const turned = it.rotation === 90 || it.rotation === 270;
+  return turned ? { ...it, width_cm: h, height_cm: w } : { ...it, width_cm: w, height_cm: h };
+}
+
+function OrderSketch({ info }: { info: DtfOrderInfo }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-semibold">{info.name}</p>
+      {info.units.map((u, i) => (
+        <div key={i} className="flex gap-3">
+          <div className="flex gap-1.5 shrink-0">
+            {u.front && <img src={u.front} alt="" className="h-40 w-auto rounded border border-border bg-white object-contain" />}
+            {u.back && <img src={u.back} alt="" className="h-40 w-auto rounded border border-border bg-white object-contain" />}
+          </div>
+          <div className="text-xs space-y-0.5">
+            <p><b>{u.product}</b>{u.model ? ` · ${u.model}` : ""}</p>
+            <p>ფერი: {u.color || "—"}</p>
+            <p className="text-sm">ზომა: <b>{u.size || "—"}</b>{u.count > 1 ? ` · ${u.count} ცალი` : ""}</p>
+            {u.printSides && <p>ბეჭდვა: {u.printSides}</p>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function JobSketch({ job, url }: { job: DtfJob; url?: string }) {
+  return (
+    <div className="flex gap-3">
+      {url && <img src={url} alt="" className="h-48 w-auto rounded border border-border bg-white object-contain shrink-0" />}
+      <div className="text-xs space-y-0.5">
+        <p className="text-sm font-semibold">{job.client || "ესკიზი"}{job.page ? ` · გვ. ${job.page}` : ""}</p>
+        <p><b>{jobTitle(job) || (job.product ? PRODUCT_LABEL[job.product] : "")}</b></p>
+        <p className="text-sm">ზომები: <b>{sizesText(job.sizes) || "—"}</b>{job.total_qty ? ` · სულ ${job.total_qty}` : ""}</p>
+        {job.sides.map((s, i) => (
+          <p key={i}>{SIDE_LABEL[s.side]}: {s.groups.map((g) => `${g.label} ${g.width_cm} სმ ×${g.qty}`).join(", ")}</p>
+        ))}
+        {job.notes && <p className="text-muted-foreground">{job.notes}</p>}
+      </div>
+    </div>
+  );
+}
