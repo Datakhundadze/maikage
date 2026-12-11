@@ -13,7 +13,7 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import { readPngDpi } from "@/lib/printPackage/pngDpi";
-import { renderSidePrint, unitSides, type PackageUnit, type PhotoChoice } from "@/lib/printPackage/buildPrintPackage";
+import { renderSidePrint, unitSides, type PackageOrderRow, type PackageUnit, type PhotoChoice } from "@/lib/printPackage/buildPrintPackage";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -503,4 +503,42 @@ export async function returnSheetToQueue(sheetId: string): Promise<void> {
   if (error) throw error;
   const { error: e2 } = await db.from("dtf_sheets").update({ status: "draft" }).eq("id", sheetId);
   if (e2) throw e2;
+}
+
+// ── site orders not yet in the queue (owner 2026-12-11) ─────────────────────
+//
+// „საიტზე უკვე ბევრი შეკვეთაა, DTF-ში მარტო 2 ჩანს": a site order reached the
+// queue only when someone opened its „საბეჭდი პაკეტი" and pressed „DTF რიგში".
+// The DTF page now lists every ACCEPTED site order (paid, „მივიღე" pressed →
+// in_production) whose prints are not in dtf_items yet, with one button that
+// adds them through the same addPackageToDtf (same sizes as the package).
+
+/** Garments printed with DTF (cap, mug and phone case are printed differently). */
+const DTF_PRODUCTS = ["T-Shirt", "Hoodie", "Tote Bag", "Apron", "Sport"];
+/** Orders before the „მივიღე" workflow (26.11) are history, not work. */
+const SITE_ORDERS_SINCE = "2026-11-26T00:00:00Z";
+
+export async function listSiteOrdersNotInDtf(): Promise<PackageOrderRow[]> {
+  const { data: rows, error } = await db
+    .from("orders")
+    .select("id, cart_id, first_name, last_name, product, sub_product, color, size, prompt, comment, is_studio, created_at, delivery_type, phone, email, delivery_address, front_mockup_url, back_mockup_url, transparent_image_url, back_transparent_image_url, design_state")
+    .eq("payment_status", "paid")
+    .eq("status", "in_production")
+    .in("product", DTF_PRODUCTS)
+    .gte("created_at", SITE_ORDERS_SINCE)
+    .order("created_at", { ascending: true })
+    .limit(200);
+  if (error) throw error;
+  const list = ((rows ?? []) as PackageOrderRow[]).filter(
+    (r) => r.design_state || r.transparent_image_url || r.back_transparent_image_url,
+  );
+  if (!list.length) return [];
+  const { data: inQueue, error: qErr } = await db
+    .from("dtf_items")
+    .select("order_id")
+    .eq("source", "order")
+    .in("order_id", list.map((r) => r.id));
+  if (qErr) throw qErr;
+  const have = new Set(((inQueue ?? []) as { order_id: string | null }[]).map((r) => r.order_id));
+  return list.filter((r) => !have.has(r.id));
 }
