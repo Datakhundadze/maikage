@@ -167,7 +167,9 @@ export function fixOpeningDay(text: string, schedule: unknown, now: Date): strin
   // Only the after-hours schedule has a real next opening; on "sunday" the bot
   // runs all day and its own texts already name Monday.
   if (schedule !== "off_hours") return text;
-  const re = /(დღეს|ხვალ|ორშაბათს|სამშაბათს|ოთხშაბათს|ხუთშაბათს|პარასკევს|შაბათს|კვირას),?\s+\d{1,2}:\d{2}-დან/g;
+  // A leading „ხვალ, …" / „დღეს, …" is part of the phrase too (11.12: the model
+  // wrote „ხვალ, შაბათს 11:00-დან" → it became „ხვალ, ხვალ 11:00-დან").
+  const re = /(?:(?:დღეს|ხვალ|ზეგ),?\s+)?(დღეს|ხვალ|ორშაბათს|სამშაბათს|ოთხშაბათს|ხუთშაბათს|პარასკევს|შაბათს|კვირას),?\s+\d{1,2}:\d{2}-დან/g;
   if (!re.test(text)) return text;
   const right = nextOpenPhrase(schedule, now);
   return text.replace(re, right);

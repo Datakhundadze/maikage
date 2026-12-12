@@ -30,6 +30,10 @@ describe("fixOpeningDay (2026-12-11)", () => {
     expect(out).toContain("ხვალ 11:00-დან");
     expect(out).not.toContain("ორშაბათს");
   });
+  it("Friday 20:58: „ხვალ, შაბათს 11:00-დან“ → one „ხვალ 11:00-დან“, no „ხვალ, ხვალ“", () => {
+    const out = fixOpeningDay("ოპერატორი ხვალ, შაბათს 11:00-დან გიპასუხებთ აქ.", schedule, new Date("2026-12-11T16:58:00Z"));
+    expect(out).toBe("ოპერატორი ხვალ 11:00-დან გიპასუხებთ აქ.");
+  });
   it("text without a day + time is unchanged", () => {
     const t = "ოპერატორი სამუშაო საათებში (ორშ-შაბ 11:00-დან) მოგწერთ.";
     expect(fixOpeningDay(t, schedule, new Date("2026-12-10T17:23:00Z"))).toBe(t);
