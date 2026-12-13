@@ -63,7 +63,7 @@ export const CARDS_OFFER_LINE_EN = "I can send you photos of the models if you l
 const OFFERED_PHOTOS_RE = /ფოტოებს გამოგიგზავნ|ფოტოები გამოგიგზავნ|გაჩვენოთ|send you photos/i;
 
 /** A short yes to „photos?" (კი / დიახ / ხო / ok / yes / გთხოვთ …), not any next message. */
-const ACCEPTS_RE = /^(?:კი|დიახ|ჰო|ხო|კარგი|კარგით|გთხოვთ|გამომიგზავნეთ|მინდა|ok|okay|yes|yeah|sure|please|ki|xo|ho|diax|da)[\s!.,🙏❤️👍]*$/iu;
+const ACCEPTS_RE = /^(?:კი|დიახ|ჰო|ხო|კარგი|კარგით|გთხოვთ|გამომიგზავნეთ|მინდა|ok|okay|yes|yeah|sure|please|ki|xo|ho|diax|da)(?:[\s!.,]|🙏|❤️|❤|👍)*$/iu;
 
 export function cardsRequested(pendingTexts: (string | null | undefined)[], lastOutText: string | null | undefined): boolean {
   if (pendingTexts.some((t) => typeof t === "string" && ASKS_TO_SEE_RE.test(t))) return true;
