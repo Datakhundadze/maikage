@@ -62,9 +62,15 @@ export const CARDS_OFFER_LINE = "თუ გინდათ, მოდელე�
 export const CARDS_OFFER_LINE_EN = "I can send you photos of the models if you like.";
 const OFFERED_PHOTOS_RE = /ფოტოებს გამოგიგზავნ|ფოტოები გამოგიგზავნ|გაჩვენოთ|send you photos/i;
 
+/** A short yes to „photos?" (კი / დიახ / ხო / ok / yes / გთხოვთ …), not any next message. */
+const ACCEPTS_RE = /^(?:კი|დიახ|ჰო|ხო|კარგი|კარგით|გთხოვთ|გამომიგზავნეთ|მინდა|ok|okay|yes|yeah|sure|please|ki|xo|ho|diax|da)[\s!.,🙏❤️👍]*$/iu;
+
 export function cardsRequested(pendingTexts: (string | null | undefined)[], lastOutText: string | null | undefined): boolean {
   if (pendingTexts.some((t) => typeof t === "string" && ASKS_TO_SEE_RE.test(t))) return true;
-  return typeof lastOutText === "string" && OFFERED_PHOTOS_RE.test(lastOutText);
+  // After „თუ გინდათ, მოდელების ფოტოებს გამოგიგზავნით." only a yes counts
+  // (13.12: the customer answered „L zoma" and got 7 product cards).
+  if (typeof lastOutText !== "string" || !OFFERED_PHOTOS_RE.test(lastOutText)) return false;
+  return pendingTexts.some((t) => typeof t === "string" && t.trim().length <= 30 && ACCEPTS_RE.test(t.trim()));
 }
 
 /** The reply without its cards: a closing „აირჩიეთ მოდელი:" lead-in becomes the offer line. */

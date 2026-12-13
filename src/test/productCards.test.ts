@@ -64,6 +64,10 @@ describe("product cards", () => {
       expect(cardsRequested([t], null), t).toBe(true);
     }
     expect(cardsRequested(["კი"], `გვაქვს.\n\n${CARDS_OFFER_LINE}`)).toBe(true);
+    // 13.12: an answer that is not a yes does not take the offer
+    expect(cardsRequested(["L zoma", "ელიზომა"], `ცხრილი.\n\n${CARDS_OFFER_LINE}`)).toBe(false);
+    expect(cardsRequested(["დიახ 🙏"], CARDS_OFFER_LINE)).toBe(true);
+    expect(cardsRequested(["ok"], CARDS_OFFER_LINE)).toBe(true);
     expect(cardsRequested([null], undefined)).toBe(false);
   });
 
