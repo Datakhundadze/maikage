@@ -102,6 +102,7 @@ function pageTexts(p: ServicePageCopy): string[] {
     p.h1,
     p.intro,
     ...p.heroLinks.map((l) => l.label),
+    ...(p.choices ?? []).flatMap((c) => [c.label, c.text]),
     ...p.sections.flatMap((s) => [
       s.h2,
       s.body ?? "",
@@ -233,7 +234,7 @@ describe("service pages — data", () => {
 
   it("every internal link is a route the app serves", () => {
     for (const p of SERVICE_PAGE_LIST) {
-      const links = [...p.heroLinks, ...p.sections.flatMap((s) => s.links ?? []), ...p.cta.links];
+      const links = [...p.heroLinks, ...(p.choices ?? []), ...p.sections.flatMap((s) => s.links ?? []), ...p.cta.links];
       for (const l of links) {
         if (l.href.startsWith("/")) expect(isKnownTarget(l.href), `${p.path} → ${l.href}`).toBe(true);
         else expect(l.href).toMatch(/^(tel:\+\d+|https:\/\/)/);
@@ -675,7 +676,7 @@ function bodyText(p: ServicePageCopy): string {
   ].join(" ");
 }
 
-const allLinks = (p: ServicePageCopy) => [...p.heroLinks, ...p.sections.flatMap((s) => s.links ?? []), ...p.cta.links];
+const allLinks = (p: ServicePageCopy) => [...p.heroLinks, ...(p.choices ?? []), ...p.sections.flatMap((s) => s.links ?? []), ...p.cta.links];
 
 describe("phase 2 service pages", () => {
   const pages = SERVICE_PAGE_LIST.filter((p) => p.path in PHASE2);
@@ -1810,5 +1811,92 @@ describe("corporate cannibalisation: cross-links in the body", () => {
     const sectionLinks = corp.sections.flatMap((s) => s.links ?? []);
     expect(sectionLinks).toContainEqual({ href: "/corporate", label: "მაისურების ბრენდირება ლოგოთი" });
     expect(servicePageHtml(corp, { esc, link, style })).toContain('<a href="/corporate">მაისურების ბრენდირება ლოგოთი</a>');
+  });
+});
+
+// ── /sportuli-formebi ↔ /fekhburtis-formebi, /kalatburtis-formebi ──────────
+
+describe("kits cannibalisation: hub = overview, dedicated pages = football / basketball", () => {
+  const hub = SERVICE_PAGES["sportuli-formebi"];
+  const football = SERVICE_PAGES["fekhburtis-formebi"];
+  const basketball = SERVICE_PAGES["kalatburtis-formebi"];
+  const FOOTBALL_LINK = { href: "/fekhburtis-formebi", label: "ფეხბურთის ფორმები" };
+  const BASKETBALL_LINK = { href: "/kalatburtis-formebi", label: "კალათბურთის ფორმები" };
+  const HUB_LINK = { href: "/sportuli-formebi", label: "სპორტული ფორმები გვარით და ნომრით" };
+  const sectionLinks = (p: ServicePageCopy) => p.sections.flatMap((s) => s.links ?? []);
+
+  it("titles and H1s are unchanged", () => {
+    expect(hub.seo.title).toBe("სპორტული ფორმები გვარით და ნომრით | maika.ge");
+    expect(hub.h1).toBe("სპორტული ფორმები გვარით და ნომრით");
+    expect(football.seo.title).toBe("ფეხბურთის ფორმები გუნდისთვის — გვარით და ნომრით | maika.ge");
+    expect(football.h1).toBe("ფეხბურთის ფორმები გუნდისთვის");
+    expect(basketball.seo.title).toBe("კალათბურთის ფორმები — მაისური, შორტი, ნომერი | maika.ge");
+    expect(basketball.h1).toBe("კალათბურთის ფორმები გუნდისთვის");
+  });
+
+  it("hub description is the overview: names / numbers, football or basketball as a choice, no football-kit claim", () => {
+    const d = hub.seo.description;
+    expect(d).not.toContain("ფეხბურთის და კალათბურთის ფორმების შეკერვა");
+    expect(d).not.toContain("ფორმების შეკერვა");
+    expect(d).toContain("გვარი და ნომერი");
+    expect(d).toContain("ფეხბურთის ან კალათბურთის");
+    expect(d).toContain("10–12 კომპლექტიდან");
+    expect(d.length).toBeLessThanOrEqual(155);
+    expect(source("public/llms.txt")).toContain(`(https://maika.ge/sportuli-formebi): ${d}`);
+  });
+
+  it("hub: two choice cards with the exact anchors right after the hero links (live and static), no football / basketball H2", () => {
+    expect(hub.choices?.map(({ href, label }) => ({ href, label }))).toEqual([FOOTBALL_LINK, BASKETBALL_LINK]);
+    for (const c of hub.choices ?? []) expect(c.text).toMatch(/[ა-ჰ]/);
+    // The deep per-sport sections are gone from the hub; the cards carry the links.
+    expect(hub.sections.some((s) => /ფეხბურთ|კალათბურთ/.test(s.h2))).toBe(false);
+    // No kit photo gallery on the hub.
+    expect(hub.sections.some((s) => s.gallery)).toBe(false);
+    // Static file: both anchors, before the photos and the first section.
+    const html = servicePageHtml(hub, { esc, link, style });
+    const firstH2 = html.indexOf(`>${esc(hub.sections[0].h2)}</h2>`);
+    for (const l of [FOOTBALL_LINK, BASKETBALL_LINK]) {
+      const at = html.indexOf(link(l.href, l.label));
+      expect(at, l.href).toBeGreaterThan(-1);
+      expect(at, l.href).toBeLessThan(firstH2);
+      expect(at, l.href).toBeLessThan(html.indexOf(hub.images![0].src));
+    }
+  });
+
+  it("hub live page: the cards render as links with the exact anchors", () => {
+    render(
+      <HelmetProvider>
+        <MemoryRouter initialEntries={[hub.path]}>
+          <ServicePage slug="sportuli-formebi" />
+        </MemoryRouter>
+      </HelmetProvider>,
+    );
+    for (const l of [FOOTBALL_LINK, BASKETBALL_LINK]) {
+      const a = screen.getAllByRole("link", { name: l.label }).find((x) => x.getAttribute("href") === l.href);
+      expect(a, l.href).toBeTruthy();
+    }
+    for (const c of hub.choices ?? []) expect(screen.getByText(c.text)).toBeInTheDocument();
+  });
+
+  it("dedicated pages link back up to the hub and to each other once, in the body", () => {
+    expect(sectionLinks(football)).toContainEqual(HUB_LINK);
+    expect(sectionLinks(basketball)).toContainEqual(HUB_LINK);
+    expect(sectionLinks(football).filter((l) => l.href === BASKETBALL_LINK.href)).toEqual([BASKETBALL_LINK]);
+    expect(sectionLinks(basketball).filter((l) => l.href === FOOTBALL_LINK.href)).toEqual([FOOTBALL_LINK]);
+    for (const p of [football, basketball]) {
+      expect(servicePageHtml(p, { esc, link, style })).toContain(link(HUB_LINK.href, HUB_LINK.label));
+    }
+    // No H2 on one sport's page names the other sport.
+    expect(football.sections.some((s) => s.h2.includes("კალათბურთ"))).toBe(false);
+    expect(basketball.sections.some((s) => s.h2.includes("ფეხბურთ"))).toBe(false);
+  });
+
+  it("every hub fact is still on the dedicated pages (nothing lost)", () => {
+    for (const p of [football, basketball]) {
+      const t = pageTexts(p).join("\n");
+      for (const w of ["10–12 კომპლექტიდან", "FLEX", "DTF", "ბავშვებისთვის", "ზოლიან", "გრადიენტ", "ცნობილი კლუბებისა", "მოიტანე"]) {
+        expect(t, `${p.path}: ${w}`).toContain(w);
+      }
+    }
   });
 });

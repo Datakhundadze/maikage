@@ -111,6 +111,27 @@ function ServicePageView({ page }: { page: ServicePageCopy }) {
           ))}
         </div>
 
+        {/* Choice cards (hub → dedicated pages). The link text alone is the
+            anchor; the whole card is clickable through the stretched link. */}
+        {page.choices && page.choices.length > 0 && (
+          <ul className="mb-10 grid gap-4 sm:grid-cols-2">
+            {page.choices.map((c) => (
+              <li
+                key={c.href}
+                className="relative rounded-2xl border border-gray-200 dark:border-white/10 hover:border-amber-500 p-5 transition-colors"
+              >
+                <Link
+                  to={c.href}
+                  className="text-lg font-bold text-gray-900 dark:text-white after:absolute after:inset-0 after:content-['']"
+                >
+                  {c.label}
+                </Link>
+                <p className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-white/60">{c.text}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+
         {page.images && page.images.length > 0 && (
           <div className="mb-10 grid grid-cols-2 gap-4">
             {page.images.map((img) => (
