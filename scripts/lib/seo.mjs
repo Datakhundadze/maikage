@@ -467,7 +467,8 @@ export function corporateWorkHtml(w, images, { esc, link, style }) {
 
 /**
  * /maisurebze-bechdva, /sportuli-formebi as static HTML: pages/ServicePage's
- * structure, in its order — breadcrumb, h1, intro, the hero links, every
+ * structure, in its order — breadcrumb, h1, intro, the hero links, the choice
+ * cards (page.choices, a <ul> of exact-anchor links), every
  * section (h2, body, bullet list "<strong>term</strong> — text", numbered
  * steps, note, links), the FAQ (h2 + h3/p per Q&A) and the CTA block. Every
  * string comes from lib/serviceCopy.ts (loaded through appModules.mjs); the
@@ -521,6 +522,11 @@ export function servicePageHtml(page, { esc, link, style }, servicesHtml = "", c
     `<h1 style="${style.h1}">${esc(page.h1)}</h1>`,
     `<p style="${style.p}">${esc(page.intro)}</p>`,
     page.heroLinks?.length ? links(page.heroLinks) : "",
+    page.choices?.length
+      ? `<ul style="${style.ul}">${page.choices
+          .map((c) => `<li style="${style.li}"><strong>${link(c.href, c.label)}</strong> — ${esc(c.text)}</li>`)
+          .join("")}</ul>`
+      : "",
     page.images?.length ? imagesHtml(page.images, { esc, style }) : "",
     ...page.sections.map((s) =>
       [

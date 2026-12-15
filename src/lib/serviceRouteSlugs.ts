@@ -102,7 +102,7 @@ export const SERVICE_LINKS: readonly ServiceNavLink[] = [
   {
     href: "/sportuli-formebi",
     label: "სპორტული ფორმები გვარით და ნომრით",
-    description: "ფეხბურთისა და კალათბურთის ფორმები გუნდებისთვის — ლოგოთი, გვარით და ნომრით.",
+    description: "სპორტული ფორმები გუნდებისთვის — ლოგოთი და თითოეულ მოთამაშეზე გვარით და ნომრით.",
   },
 ];
 

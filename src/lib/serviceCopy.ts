@@ -90,6 +90,11 @@ export interface ServiceSection {
   links?: ServiceLink[];
 }
 
+/** A choice card: the link (its label is the exact anchor text) and one line under it. */
+export interface ServiceChoice extends ServiceLink {
+  text: string;
+}
+
 export interface ServicePageCopy {
   slug: ServicePageSlug;
   path: string;
@@ -100,6 +105,11 @@ export interface ServicePageCopy {
   intro: string;
   /** Call-to-action row right under the intro. */
   heroLinks: ServiceLink[];
+  /**
+   * Choice cards right after the hero links, before the photos — a hub page
+   * pointing to its dedicated pages (/sportuli-formebi → football / basketball).
+   */
+  choices?: ServiceChoice[];
   /** Photos shown after the hero links (lazy-loaded, explicit size). */
   images?: ServiceImage[];
   sections: ServiceSection[];
@@ -466,13 +476,25 @@ export const SPORT_KITS_PAGE: ServicePageCopy = {
   seo: {
     title: "სპორტული ფორმები გვარით და ნომრით | maika.ge",
     description:
-      "ფეხბურთის და კალათბურთის ფორმების შეკერვა გუნდებისთვის — მაისური, შორტი, ლოგო, გვარი და ნომერი. 10–12 კომპლექტიდან. მოგვწერე და შეგითანხმებთ.",
+      "სპორტული ფორმები გუნდისთვის: მაისური, შორტი, ლოგო და თითოეულ მოთამაშეზე გვარი და ნომერი. აირჩიე ფეხბურთის ან კალათბურთის ფორმა. 10–12 კომპლექტიდან.",
   },
   name: SERVICE_PAGE_NAMES["sportuli-formebi"],
   h1: "სპორტული ფორმები გვარით და ნომრით",
   intro:
-    "ვკერავთ სპორტულ ფორმებს გუნდებისთვის — ფეხბურთისა და კალათბურთისთვის. კომპლექტში შედის მაისური და შორტი, გუნდის ლოგო, მოთამაშის გვარი და ნომერი. ვამზადებთ ზრდასრულებისთვისაც და ნებისმიერი ასაკის ბავშვებისთვისაც.",
+    "ვკერავთ სპორტულ ფორმებს გუნდებისთვის. კომპლექტში შედის მაისური და შორტი, გუნდის ლოგო, თითოეული მოთამაშის გვარი და ნომერი. ვამზადებთ ზრდასრულებისთვისაც და ნებისმიერი ასაკის ბავშვებისთვისაც. ფეხბურთისა და კალათბურთის ფორმებს ცალკე გვერდები აქვს — დეტალებით და ჩვენ მიერ შეკერილი ფორმების ფოტოებით.",
   heroLinks: CONTACT_LINKS,
+  choices: [
+    {
+      href: "/fekhburtis-formebi",
+      label: "ფეხბურთის ფორმები",
+      text: "მაისური და შორტი ფეხბურთის გუნდისთვის, ზრდასრული და საბავშვო ზომებით — რეალური შეკვეთების ფოტოებით.",
+    },
+    {
+      href: "/kalatburtis-formebi",
+      label: "კალათბურთის ფორმები",
+      text: "მაისური და შორტი კალათბურთის გუნდისთვის — გუნდის ფერებში, ლოგოთი, გვარით და ნომრით.",
+    },
+  ],
   images: [
     { src: "/products/sport/team-kit-black-green.webp", alt: "maika.ge-ზე შეკერილი სპორტული ფორმები — მაისური და შორტი, ზურგზე გვარი და ნომერი", width: 832, height: 1040 },
     { src: "/products/sport/team-kit-yellow.webp", alt: "ყვითელი სპორტული ფორმა გუნდისთვის — მაისური და შორტი ლოგოთი", width: 832, height: 1109 },
@@ -485,16 +507,6 @@ export const SPORT_KITS_PAGE: ServicePageCopy = {
         { term: "გუნდის ლოგო", text: "მაისურზე, დიზაინით შეთანხმებულ ადგილას." },
         { term: "გვარი და ნომერი", text: "თითოეულ მოთამაშეზე ცალ-ცალკე, FLEX ან DTF ბეჭდვით." },
       ],
-    },
-    {
-      h2: "ფეხბურთის ფორმები და მაისურები",
-      body: "ფეხბურთის გუნდის ფორმა — მაისური და შორტი ლოგოთი, გვარით და ნომრით, როგორც ზრდასრულთა, ისე საბავშვო გუნდებისთვის.",
-      links: [{ href: "/fekhburtis-formebi", label: "ფეხბურთის ფორმები" }],
-    },
-    {
-      h2: "კალათბურთის ფორმები და მაისურები",
-      body: "კალათბურთის მაისური და შორტი გუნდის ფერებში, ლოგოთი, გვარით და ნომრით.",
-      links: [{ href: "/kalatburtis-formebi", label: "კალათბურთის ფორმები" }],
     },
     {
       h2: "როგორ ვმუშაობთ",
@@ -520,7 +532,10 @@ export const SPORT_KITS_PAGE: ServicePageCopy = {
     {
       h2: "გვარი და ნომერი შენს ფორმაზე",
       body: "თუ ფორმა უკვე გაქვს, მოიტანე — გვარს და ნომერს FLEX ან DTF ბეჭდვით დაგიტანთ.",
-      links: [{ href: "/maisurebze-bechdva", label: "მაისურებზე ბეჭდვა — მეთოდები და ვადები" }],
+      links: [
+        { href: "/gvari-da-nomeri", label: SERVICE_PAGE_NAMES["gvari-da-nomeri"] },
+        { href: "/maisurebze-bechdva", label: "მაისურებზე ბეჭდვა — მეთოდები და ვადები" },
+      ],
     },
   ],
   faqHeading: "ხშირი კითხვები სპორტულ ფორმებზე",
@@ -695,7 +710,7 @@ export const FOOTBALL_KITS_PAGE: ServicePageCopy = {
       links: [CONTACT_PAGE_LINK],
     },
     {
-      h2: "კალათბურთის და სხვა სპორტული ფორმები",
+      h2: "სხვა სპორტული ფორმები",
       body: `ფორმებს კალათბურთის გუნდებისთვისაც ვკერავთ, იმავე პირობებით. ${PARTNERS_KA}`,
       links: [
         { href: "/kalatburtis-formebi", label: "კალათბურთის ფორმები" },
@@ -798,7 +813,7 @@ export const BASKETBALL_KITS_PAGE: ServicePageCopy = {
       links: [CONTACT_PAGE_LINK],
     },
     {
-      h2: "ფეხბურთის და სხვა სპორტული ფორმები",
+      h2: "სხვა სპორტული ფორმები",
       body: `ფეხბურთის გუნდებისთვისაც ვკერავთ ფორმებს, იმავე პირობებით. ${PARTNERS_KA}`,
       links: [
         { href: "/fekhburtis-formebi", label: "ფეხბურთის ფორმები" },
