@@ -18,7 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
-import { Download, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
+import { Download, ChevronDown, ChevronUp, RefreshCw, Search, X } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import type { DesignState } from "@/lib/designState";
 import { isDesignState } from "@/lib/designState";
 import { compositePrintFileFromDesignState } from "@/lib/designCompositor";
@@ -347,10 +348,23 @@ export default function AdminOrders() {
   // its own block until someone presses „მზადაა / გაცემულია"; past
   // OVERDUE_WORKING_DAYS it is marked red. Finished, old and unpaid orders
   // follow in a block that can be folded away.
+  // SEARCH (owner 2026-12-16): every word typed must appear somewhere in the order —
+  // name, phone, e-mail, address, comment, product, colour, size, prompt, payment id.
+  // Phone digits match without spaces / dashes. Numbering (#n) is not affected.
+  const [search, setSearch] = useState("");
+  const searchWords = useMemo(() => search.toLowerCase().split(/\s+/).filter(Boolean), [search]);
   const displayGroups = useMemo(() => {
+    const hay = (rows: Order[]) => {
+      const t = rows.map((r) => [r.first_name, r.last_name, r.phone, r.email, r.delivery_address, r.comment, r.product, r.sub_product, r.color, r.size, r.prompt, r.bog_order_id, r.id].filter(Boolean).join(" ")).join(" ").toLowerCase();
+      return t + " " + t.replace(/[\s\-()+]/g, "");
+    };
     const numbered = groups.map((g, i) => {
       const section: OrderSection = groupSection(g.rows);
       return { ...g, number: groups.length - i, section, unhandled: section === "unhandled" };
+    }).filter((g) => {
+      if (!searchWords.length) return true;
+      const h = hay(g.rows);
+      return searchWords.every((w) => h.includes(w));
     });
     // Newest first in every block (owner 9.12: „ახლები ზემოთ").
     const pinned = numbered.filter((g) => g.section === "unhandled");
@@ -360,7 +374,9 @@ export default function AdminOrders() {
       .sort((a, b) => compareByWaitStart(earliest(b.rows), earliest(a.rows)));
     const rest = numbered.filter((g) => g.section === "rest");
     return { pinned, production, rest };
-  }, [groups]);
+  }, [groups, searchWords]);
+  const searching = searchWords.length > 0;
+  const foundCount = displayGroups.pinned.length + displayGroups.production.length + displayGroups.rest.length;
   const unhandledCount = displayGroups.pinned.length;
   const productionCount = displayGroups.production.length;
   const overdueCount = displayGroups.production.filter((g) => g.rows.some((r) => r.status === ACK_STATUS && isOverdue(r))).length;
@@ -385,10 +401,10 @@ export default function AdminOrders() {
     }
     if (displayGroups.rest.length > 0) {
       items.push({ kind: "header", key: "h-rest", section: "rest" });
-      if (restOpen) displayGroups.rest.forEach((group) => items.push({ kind: "group", group }));
+      if (restOpen || searching) displayGroups.rest.forEach((group) => items.push({ kind: "group", group }));
     }
     return items;
-  }, [displayGroups, restOpen]);
+  }, [displayGroups, restOpen, searching]);
   const [finishing, setFinishing] = useState<string | null>(null);
   const [acking, setAcking] = useState<string | null>(null);
 
@@ -781,6 +797,27 @@ export default function AdminOrders() {
           </Button>
         </div>
       </div>
+
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="ძებნა: სახელი, გვარი, ტელეფონი, მისამართი, კომენტარი, პროდუქტი…"
+          className="pl-9 pr-24"
+        />
+        {searching && (
+          <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 text-xs text-muted-foreground">
+            ნაპოვნია {foundCount}
+            <button type="button" aria-label="ძებნის გასუფთავება" className="rounded p-1 hover:bg-muted" onClick={() => setSearch("")}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        )}
+      </div>
+      {searching && foundCount === 0 && (
+        <p className="text-sm text-muted-foreground">ამ სიტყვებით შეკვეთა ვერ მოიძებნა (ჩატვირთულ {groups.length} შეკვეთაში).</p>
+      )}
 
       <div className="space-y-3">
         {unhandledCount > 0 && (
