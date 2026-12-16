@@ -6,7 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { addImageToDtf, MIN_GOOD_DPI } from "@/lib/dtf/dtf";
 import { openPdf, type PdfDoc } from "@/lib/dtf/pdfSplit";
 import {
-  PRODUCT_LABEL, SIDE_LABEL, PLACEMENT_LABEL, cropBox, draftFromAi, guessPrintLayer, refineCard, listLayers, pageImages, printFromImages, renderPrintRegion,
+  PRODUCT_LABEL, SIDE_LABEL, PLACEMENT_LABEL, cropBox, draftFromAi, guessPrintLayer, refineCard, listLayers, pageImages, printFromImages, renderPrintRegion, renderPrintKeyed, imageCoverage,
   parseSizes, readSketch, regroup, renderPageAt, saveJob, sizeIsLongSide, sizesText, widthForLongSide,
   type AiCard, type DraftCard, type PageImage, type PdfLayer, type Placement, type Product,
 } from "@/lib/dtf/sketch";
@@ -53,7 +53,15 @@ async function renderPrints(doc: PdfDoc, page: number, cards: DraftCard[], layer
     for (const sd of c.sides) {
       let img: HTMLCanvasElement | null = null;
       if (sd.print_box) {
-        img = printFromImages(images, sd.print_box);
+        // photo / PNG prints: the embedded image itself. Vector logos and typed text
+        // (or image + text): the area rendered from the PDF, garment colour keyed out.
+        const fromImg = printFromImages(images, sd.print_box);
+        const keyed = await renderPrintKeyed(doc, page, sd.print_box).catch((e) => { console.warn("[dtf] keyed", e); return null; });
+        // a keyed result far bigger than the AI box = the garment itself got in (raster mock-up) → not usable
+        const area = (q: number[]) => Math.max(0, q[2] - q[0]) * Math.max(0, q[3] - q[1]);
+        const keyedOk = !!keyed && area(keyed.ink) <= 3 * Math.max(area(sd.print_box), 100);
+        if (fromImg && (!keyedOk || imageCoverage(images, sd.print_box, keyed!.ink) >= 0.8)) img = fromImg;
+        else img = keyedOk ? keyed!.canvas : fromImg;
         if (!img && layers) img = await renderPrintRegion(doc, page, sd.print_box, layers);
       }
       row.push(img);
@@ -198,7 +206,7 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
   }
 
   const nCards = pages.reduce((a, p) => a + p.cards.filter((c) => c.include).length, 0);
-  const hasPrints = !!printLayer || pages.some((p) => p.images.length > 0);
+  const hasPrints = true;
 
   return (
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
@@ -219,7 +227,7 @@ export default function DtfSketchDialog({ open, onOpenChange, file, onSaved }: P
             {layers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           {!hasPrints && !status && (
-            <span className="text-xs text-amber-600">PDF-ში ჩასმული სურათები ვერ ვიპოვე — ბარათები შეინახება, საბეჭდ ფაილს მერე დაამატებ ბარათზე.</span>
+            <span className="text-xs text-amber-600"></span>
           )}
         </div>
         {status && <p className="text-sm text-muted-foreground">{status}</p>}

@@ -371,6 +371,169 @@ export async function renderPageAt(
  * vector art stays sharp. Returns the trimmed print or null when the layer is
  * empty there.
  */
+// ─── vector / text prints (2026-12-16) ─────────────────────────────────────
+// Logos drawn in Corel and typed text are not images, and they sit on the
+// garment drawing. The mock-ups are flat-coloured, so: render the print area
+// from the PDF at print resolution (vector stays sharp at any size) and key
+// the garment colour out (soft edge, colour un-mixed).
+
+export interface KeyedPrint { canvas: HTMLCanvasElement; /** inked area on the page, ‰ */ ink: Box }
+
+export async function renderPrintKeyed(
+  doc: PdfDoc, pageNo: number, b: Box, targetPx = Math.round((SHEET_WIDTH_CM / 2.54) * 300),
+): Promise<KeyedPrint | null> {
+  const page = await doc.getPage(pageNo);
+  const base = page.getViewport({ scale: 1 });
+  const render = async (y0: number, x0: number, y1: number, x1: number, px: number, maxArea: number) => {
+    const bw = ((x1 - x0) / 1000) * base.width, bh = ((y1 - y0) / 1000) * base.height;
+    if (bw <= 0 || bh <= 0) return null;
+    let scale = px / Math.max(bw, bh);
+    if (bw * bh * scale * scale > maxArea) scale = Math.sqrt(maxArea / (bw * bh));
+    scale = Math.min(scale, 16000 / Math.max(bw, bh));
+    const viewport = page.getViewport({ scale, offsetX: -((x0 / 1000) * base.width) * scale, offsetY: -((y0 / 1000) * base.height) * scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.ceil(bw * scale));
+    canvas.height = Math.max(1, Math.ceil(bh * scale));
+    await page.render({ canvasContext: canvas.getContext("2d", { willReadFrequently: true })!, viewport, background: "#ffffff" }).promise;
+    return canvas;
+  };
+  const TOL = 40; // max channel distance still counted as the same flat colour
+  const far = (d: Uint8ClampedArray, i: number, g: number[]) => Math.max(Math.abs(d[i] - g[0]), Math.abs(d[i + 1] - g[1]), Math.abs(d[i + 2] - g[2]));
+
+  // pass 1 (small): what is garment / page and what is print?
+  //  • every flat-colour region that touches the border of the (padded) box is
+  //    background: the garment fill, the page, outlines, a collar…
+  //  • what is left but still touches the border (edge lines) goes too;
+  //  • the garment colour G = the background region that borders the print most;
+  //    G-coloured islands inside the print (the holes of letters) are background.
+  // AI boxes are approximate: look 25 % of the box (min 10 ‰) further on every side
+  const mY = Math.max(10, (b[2] - b[0]) * 0.25), mX = Math.max(10, (b[3] - b[1]) * 0.25);
+  const y0 = Math.max(0, b[0] - mY - 4), x0 = Math.max(0, b[1] - mX - 4), y1 = Math.min(1000, b[2] + mY + 4), x1 = Math.min(1000, b[3] + mX + 4);
+  const probe = await render(y0, x0, y1, x1, 1500, 3_000_000);
+  if (!probe) { page.cleanup?.(); return null; }
+  const pw = probe.width, ph = probe.height, N = pw * ph;
+  const pd = probe.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, pw, ph).data;
+  const lab = new Int32Array(N); // 0 = print (so far), r > 0 = background region r, -1 = dropped
+  const regs: number[][] = [[0, 0, 0]];
+  const stack: number[] = [];
+  const seed = (p0: number) => {
+    if (lab[p0]) return;
+    const c = [pd[p0 * 4], pd[p0 * 4 + 1], pd[p0 * 4 + 2]];
+    const r = regs.push(c) - 1;
+    lab[p0] = r; stack.push(p0);
+    while (stack.length) {
+      const p = stack.pop()!, x = p % pw;
+      for (const q of [p - pw, p + pw, x > 0 ? p - 1 : -1, x < pw - 1 ? p + 1 : -1]) {
+        if (q < 0 || q >= N || lab[q] || far(pd, q * 4, c) > TOL) continue;
+        lab[q] = r; stack.push(q);
+      }
+    }
+  };
+  for (let x = 0; x < pw; x++) { seed(x); seed((ph - 1) * pw + x); }
+  for (let y = 0; y < ph; y++) { seed(y * pw); seed(y * pw + pw - 1); }
+  // (2) what is left = connected pieces (8-neighbours). A piece of the print sits ON the
+  // garment: its neighbours are (almost) only one background region. Edge lines of the
+  // garment / outlines lie BETWEEN two regions → dropped. Pieces outside the AI box → dropped.
+  const comp = new Int32Array(N);
+  const comps: { adj: Map<number, number>; x0: number; y0: number; x1: number; y1: number }[] = [];
+  for (let p0 = 0; p0 < N; p0++) {
+    if (lab[p0] !== 0 || comp[p0]) continue;
+    const c = { adj: new Map<number, number>(), x0: pw, y0: ph, x1: -1, y1: -1 };
+    const id = comps.push(c);
+    comp[p0] = id; stack.push(p0);
+    while (stack.length) {
+      const p = stack.pop()!, x = p % pw, y = (p / pw) | 0;
+      if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if ((!dx && !dy) || xx < 0 || yy < 0 || xx >= pw || yy >= ph) continue;
+        const q = yy * pw + xx;
+        if (lab[q] > 0) { if (!dx || !dy) c.adj.set(lab[q], (c.adj.get(lab[q]) ?? 0) + 1); }
+        else if (lab[q] === 0 && !comp[q]) { comp[q] = id; stack.push(q); }
+      }
+    }
+  }
+  const fx = (x1 - x0) / pw, fy = (y1 - y0) / ph;
+  const bx0 = (b[1] - mX - x0) / fx, bx1 = (b[3] + mX - x0) / fx, by0 = (b[0] - mY - y0) / fy, by1 = (b[2] + mY - y0) / fy;
+  const pure = comps.map((c) => {
+    let tot = 0, best = 0, bestR = 0;
+    for (const [r, v] of c.adj) { tot += v; if (v > best) { best = v; bestR = r; } }
+    const inBox = c.x1 >= bx0 && c.x0 <= bx1 && c.y1 >= by0 && c.y0 <= by1;
+    return { r: bestR, n: best, ok: tot > 0 && best / tot >= 0.75 && inBox };
+  });
+  // (3) garment colour = the region most of the print pieces sit on
+  const adj = new Float64Array(regs.length);
+  for (const c of pure) if (c.ok) adj[c.r] += c.n;
+  let gi = 0;
+  for (let r = 1; r < regs.length; r++) if (adj[r] > adj[gi]) gi = r;
+  if (!gi) { page.cleanup?.(); return null; }
+  const g = regs[gi];
+  for (let p = 0; p < N; p++) {
+    const id = comp[p];
+    if (id && !(pure[id - 1].ok && far(regs[pure[id - 1].r] as unknown as Uint8ClampedArray, 0, g) <= TOL)) lab[p] = -1;
+  }
+  let minX = pw, minY = ph, maxX = -1, maxY = -1, n = 0;
+  for (let p = 0; p < N; p++) {
+    if (lab[p] !== 0) continue;
+    if (far(pd, p * 4, g) <= TOL) { lab[p] = gi; continue; }
+    const x = p % pw, y = (p / pw) | 0;
+    n++; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  if (n < 12 || maxX < 0) { page.cleanup?.(); return null; }
+  const ink: Box = [Math.max(0, y0 + (minY - 1) * fy), Math.max(0, x0 + (minX - 1) * fx), Math.min(1000, y0 + (maxY + 2) * fy), Math.min(1000, x0 + (maxX + 2) * fx)];
+
+  // pass 2 (print resolution): keep only the print (probe mask, grown 3 px), key G out softly
+  const out = await render(ink[0], ink[1], ink[2], ink[3], targetPx, 40_000_000);
+  page.cleanup?.();
+  if (!out) return null;
+  const keep = new Uint8Array(N);
+  for (let p = 0; p < N; p++) if (lab[p] === 0) {
+    const x = p % pw, y = (p / pw) | 0;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx >= 0 && yy >= 0 && xx < pw && yy < ph) keep[yy * pw + xx] = 1;
+    }
+  }
+  const ctx = out.getContext("2d", { willReadFrequently: true })!;
+  const img = ctx.getImageData(0, 0, out.width, out.height);
+  const d = img.data, ow = out.width, oh = out.height;
+  const kx = ((ink[3] - ink[1]) / ow) / fx, ky = ((ink[2] - ink[0]) / oh) / fy;
+  const ox = (ink[1] - x0) / fx, oy = (ink[0] - y0) / fy;
+  const SOFT = 96;
+  for (let y = 0; y < oh; y++) {
+    const py = Math.min(ph - 1, Math.max(0, Math.floor(oy + (y + 0.5) * ky)));
+    for (let x = 0; x < ow; x++) {
+      const i = (y * ow + x) * 4;
+      const px = Math.min(pw - 1, Math.max(0, Math.floor(ox + (x + 0.5) * kx)));
+      if (!keep[py * pw + px]) { d[i + 3] = 0; continue; }
+      const dist = far(d, i, g);
+      if (dist <= 6) { d[i + 3] = 0; continue; }
+      if (dist >= SOFT) continue;
+      const al = dist / SOFT; // antialiased edge: un-mix the garment colour
+      d[i] = Math.max(0, Math.min(255, (d[i] - (1 - al) * g[0]) / al));
+      d[i + 1] = Math.max(0, Math.min(255, (d[i + 1] - (1 - al) * g[1]) / al));
+      d[i + 2] = Math.max(0, Math.min(255, (d[i + 2] - (1 - al) * g[2]) / al));
+      d[i + 3] = Math.round(al * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return { canvas: trimTransparent(out), ink };
+}
+
+/** Share of `ink` covered by the union box of the images that printFromImages would use. */
+export function imageCoverage(images: PageImage[], b: Box, ink: Box): number {
+  const pad = 8;
+  const hit = images.filter((im) => {
+    const cy = (im.box[0] + im.box[2]) / 2, cx = (im.box[1] + im.box[3]) / 2;
+    return cy >= b[0] - pad && cy <= b[2] + pad && cx >= b[1] - pad && cx <= b[3] + pad;
+  });
+  if (!hit.length) return 0;
+  const y0 = Math.max(ink[0], Math.min(...hit.map((h) => h.box[0]))), x0 = Math.max(ink[1], Math.min(...hit.map((h) => h.box[1])));
+  const y1 = Math.min(ink[2], Math.max(...hit.map((h) => h.box[2]))), x1 = Math.min(ink[3], Math.max(...hit.map((h) => h.box[3])));
+  const a = Math.max(0, y1 - y0) * Math.max(0, x1 - x0), t = (ink[2] - ink[0]) * (ink[3] - ink[1]);
+  return t > 0 ? a / t : 0;
+}
+
 export async function renderPrintRegion(
   doc: PdfDoc, pageNo: number, b: Box, onlyLayers: string[], targetPx = Math.round((SHEET_WIDTH_CM / 2.54) * 300),
 ): Promise<HTMLCanvasElement | null> {
