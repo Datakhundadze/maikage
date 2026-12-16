@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { RotateCw, Upload, LayoutGrid, Send, Trash2, RefreshCw, Undo2, ClipboardList, PanelsLeftRight } from "lucide-react";
 import {
@@ -79,6 +80,11 @@ export default function AdminDtf() {
   // „პრესის სია" (2026-12-07): sheets shown to the press operator
   const [press, setPress] = useState<{ sheets: DtfSheet[]; title: string } | null>(null);
   const [pressDay, setPressDay] = useState<string>("");
+  // day filter (owner 2026-12-16): work on one day's orders at a time. A site order counts by
+  // its ORDER date, everything else (sketch, upload, chat photo) by the day it was added.
+  const [day, setDay] = useState<string>("");
+  const [orderDates, setOrderDates] = useState<Record<string, string>>({});
+  const [siteDays, setSiteDays] = useState<Record<string, number>>({});
 
   // signed thumbnail URLs are reused for 45 min, so a live refresh does not
   // reload every picture on the page / board
@@ -90,6 +96,13 @@ export default function AdminDtf() {
       const [q, s] = await Promise.all([listQueue(), listSheets(80)]);
       setItems(q);
       setSheets(s);
+      const oids = Array.from(new Set(q.map((i) => i.order_id).filter((v): v is string => !!v)));
+      if (oids.length) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (supabase as any).from("orders").select("id,created_at").in("id", oids).then((r: { data: { id: string; created_at: string }[] | null }) => {
+          if (r.data) setOrderDates((prev) => ({ ...prev, ...Object.fromEntries(r.data!.map((o) => [o.id, o.created_at])) }));
+        });
+      }
       // thumbnails first; items without one (older rows) fall back to the full file
       const now = Date.now();
       const fresh = (p: string) => { const c = urlCache.current[p]; return c && now - c.at < 45 * 60_000 ? c.url : undefined; };
@@ -178,10 +191,10 @@ export default function AdminDtf() {
   }
 
   function layout() {
-    if (!items.length) return;
+    if (!shown.length) return;
     setBlocking({});
     setPackedFromBoard(false);
-    setPreview(packItems(items, { gapMm, autoRotate }));
+    setPreview(packItems(shown, { gapMm, autoRotate }));
   }
 
   async function send() {
@@ -209,7 +222,20 @@ export default function AdminDtf() {
     }
   }
 
-  const totalCopies = useMemo(() => items.reduce((s, i) => s + i.qty, 0), [items]);
+  const dayOf = useCallback((it: DtfItem) => {
+    const d = new Date((it.order_id && orderDates[it.order_id]) || it.created_at);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }, [orderDates]);
+  const allItems = items;
+  const dayCounts = useMemo(() => {
+    const m: Record<string, number> = { ...siteDays };
+    for (const it of allItems) { const k = dayOf(it); m[k] = (m[k] ?? 0) + 1; }
+    return m;
+  }, [allItems, siteDays, dayOf]);
+  const dayList = useMemo(() => Object.keys(dayCounts).sort().reverse(), [dayCounts]);
+  const activeDay = day && dayCounts[day] ? day : "";
+  const shown = useMemo(() => (activeDay ? allItems.filter((it) => dayOf(it) === activeDay) : allItems), [allItems, activeDay, dayOf]);
+  const totalCopies = useMemo(() => shown.reduce((s, i) => s + i.qty, 0), [shown]);
   const filmCm = preview?.sheets.reduce((s, sh) => s + sh.length_cm, 0) ?? 0;
   const itemsById = useMemo(() => Object.fromEntries(items.map((i) => [i.id, i])), [items]);
   const blocked = preview ? preview.sheets.some((_, si) => (blocking[si] ?? 0) > 0) : false;
@@ -259,7 +285,22 @@ export default function AdminDtf() {
       </p>
 
       {/* accepted site orders not yet in the queue (2026-12-11) */}
-      <DtfSiteOrdersSection reloadKey={jobsKey} onQueueChanged={load} />
+      {dayList.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-sm text-muted-foreground mr-1">დღე:</span>
+          <Button size="sm" variant={activeDay ? "outline" : "default"} className="h-7 text-xs" onClick={() => { setDay(""); setPreview(null); }}>
+            ყველა
+          </Button>
+          {dayList.map((d) => (
+            <Button key={d} size="sm" variant={activeDay === d ? "default" : "outline"} className="h-7 text-xs" onClick={() => { setDay(d); setPreview(null); }}>
+              {d.slice(8, 10)}.{d.slice(5, 7)} · {dayCounts[d]}
+            </Button>
+          ))}
+          {activeDay && <span className="text-xs text-muted-foreground ml-1">ჩანს და ლაგდება მხოლოდ ამ დღის შეკვეთები</span>}
+        </div>
+      )}
+
+      <DtfSiteOrdersSection reloadKey={jobsKey} onQueueChanged={load} day={activeDay} onDays={setSiteDays} />
 
       {/* sketch cards (Keti's PDF) */}
       <DtfJobsSection
@@ -272,15 +313,17 @@ export default function AdminDtf() {
       {/* queue */}
       <div className="rounded-lg border border-border">
         <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-muted/30">
-          <span className="text-sm font-medium">რიგი — {items.length} ფაილი, {totalCopies} ცალი</span>
+          <span className="text-sm font-medium">
+            რიგი — {shown.length} ფაილი, {totalCopies} ცალი{activeDay ? ` (სულ რიგში ${items.length})` : ""}
+          </span>
         </div>
         {loading ? (
           <p className="p-4 text-sm text-muted-foreground">იტვირთება…</p>
-        ) : items.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">რიგი ცარიელია.</p>
+        ) : shown.length === 0 ? (
+          <p className="p-4 text-sm text-muted-foreground">{activeDay ? "ამ დღის ფაილი რიგში არ არის." : "რიგი ცარიელია."}</p>
         ) : (
           <div className="divide-y divide-border">
-            {items.map((it) => {
+            {shown.map((it) => {
               const dpi = itemDpi(it);
               const box = rotatedSize(it);
               return (
@@ -345,10 +388,10 @@ export default function AdminDtf() {
 
       {/* layout */}
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="secondary" onClick={() => setBoardOpen(true)} disabled={!items.length || !!busy} className="gap-1.5">
+        <Button variant="secondary" onClick={() => setBoardOpen(true)} disabled={!shown.length || !!busy} className="gap-1.5">
           <PanelsLeftRight className="h-4 w-4" /> სამუშაო დაფა
         </Button>
-        <Button onClick={layout} disabled={!items.length || !!busy} className="gap-1.5">
+        <Button onClick={layout} disabled={!shown.length || !!busy} className="gap-1.5">
           <LayoutGrid className="h-4 w-4" /> ჩალაგება ({SHEET_WIDTH_CM} სმ × {SHEET_MAX_LENGTH_CM / 100} მ)
         </Button>
         <label className="text-xs flex items-center gap-1">
@@ -453,7 +496,7 @@ export default function AdminDtf() {
       <DtfWorkboard
         open={boardOpen}
         onOpenChange={setBoardOpen}
-        items={items}
+        items={shown}
         urls={urls}
         onChanged={load}
         onPack={async () => {
@@ -461,7 +504,7 @@ export default function AdminDtf() {
           const q = await listQueue();
           setBlocking({});
           setPackedFromBoard(true);
-          setPreview(packItems(q, { gapMm, autoRotate }));
+          setPreview(packItems(activeDay ? q.filter((it) => dayOf(it) === activeDay) : q, { gapMm, autoRotate }));
           load();
         }}
         onPasteFiles={(fs) => onUpload(fs)}
