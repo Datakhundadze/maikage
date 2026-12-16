@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { ClipboardPaste, Copy, LayoutGrid, Lock, Maximize, RotateCw, Unlock, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ClipboardPaste, Copy, LayoutGrid, Lock, Maximize, RotateCw, Trash2, Unlock, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
 import { SHEET_WIDTH_CM, duplicateItem, updateItem, type DtfItem, type DtfRotation } from "@/lib/dtf/dtf";
 import { PRODUCT_LABEL, SIDE_LABEL, jobTitle, listJobs, sizesText, type DtfJob } from "@/lib/dtf/sketch";
 import { ordersForDtfItems, sketchUrlsForJobs, type DtfOrderInfo } from "@/lib/dtf/workboard";
@@ -30,6 +30,8 @@ const PITCH = framePitch(SHEET_WIDTH_CM);
 const r1 = (v: number) => Math.round(v * 10) / 10;
 /** board positions used to live in this browser only (11.12 morning) — read as a fallback */
 const POS_KEY = "maika-dtf-board-pos";
+/** ids already checked by the „lay it landscape" rule (once per file, so a manual turn back stays) */
+const LAND_KEY = "maika-dtf-board-landscape";
 
 interface Props {
   open: boolean;
@@ -78,6 +80,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   const boardRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [clip, setClip] = useState<string | null>(null);
+  const removeSelRef = useRef<() => void>(() => {});
   const pasteN = useRef(0);
   // last view (zoom is state; scroll kept here) — reopening restores it
   const view = useRef<{ left: number; top: number } | null>(null);
@@ -114,6 +117,36 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     if (drag.current) { syncLater.current = true; return; }
     applyItems(items);
   }, [open, items, applyItems]);
+
+  // LANDSCAPE BY DEFAULT (owner 2026-12-16): an upright print that fits across the film
+  // (its height ≤ 28 cm — every A4 does) is laid on its side: it uses less film length.
+  // Done once per file; turning it back by hand is respected.
+  useEffect(() => {
+    if (!open || !items.length) return;
+    let seen: string[] = [];
+    try { seen = JSON.parse(localStorage.getItem(LAND_KEY) || "[]"); } catch { /* fresh */ }
+    const known = new Set(seen);
+    const fresh = items.filter((it) => !known.has(it.id));
+    if (!fresh.length) return;
+    const turn = fresh.filter((it) => it.rotation === 0 && it.height_cm > it.width_cm + 0.5 && it.height_cm <= SHEET_WIDTH_CM);
+    const ids = new Set(items.map((i) => i.id));
+    try { localStorage.setItem(LAND_KEY, JSON.stringify([...seen.filter((id) => ids.has(id)), ...fresh.map((i) => i.id)])); } catch { /* ignore */ }
+    if (!turn.length) return;
+    (async () => {
+      try {
+        const old = loadPos();
+        for (const it of turn) {
+          delete old[it.id];
+          await track(updateItem(it.id, { rotation: 90, board_x: null, board_y: null }));
+        }
+        try { localStorage.setItem(POS_KEY, JSON.stringify(old)); } catch { /* ignore */ }
+        onChanged();
+      } catch (e) {
+        toast({ title: "ვერ მობრუნდა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, items]);
   // sketches only need refetching when the set of orders / sketch cards changes
   const sketchKey = useMemo(
     () => Array.from(new Set(items.map((i) => `${i.order_id ?? ""}|${i.job_id ?? ""}`))).sort().join(","),
@@ -272,13 +305,15 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   };
   // keyboard: Ctrl/⌘+C copies the selected file; paste is the „paste" event, so an
   // image copied from elsewhere (Messenger, a browser…) works too
-  const live = useRef({ copySel, pasteCopy, clip, onPasteFiles });
-  live.current = { copySel, pasteCopy, clip, onPasteFiles };
+  const live = useRef({ copySel, pasteCopy, clip, onPasteFiles, removeSel: () => {} });
+  live.current = { copySel, pasteCopy, clip, onPasteFiles, removeSel: () => removeSelRef.current() };
   useEffect(() => {
     if (!open) return;
     const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
     const onKey = (e: KeyboardEvent) => {
-      if (typing(e.target) || !(e.ctrlKey || e.metaKey)) return;
+      if (typing(e.target)) return;
+      if (e.key === "Delete") { e.preventDefault(); live.current.removeSel(); return; }
+      if (!(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === "c" || e.code === "KeyC") { live.current.copySel(); }
     };
     const onPaste = (e: ClipboardEvent) => {
@@ -345,6 +380,24 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     }
   }
 
+  // remove the selected file from the queue (archived, not erased)
+  async function removeSel() {
+    const id = sel;
+    if (!id) return;
+    setLocal((ls) => ls.filter((x) => x.id !== id));
+    setSel(null);
+    try {
+      await track(updateItem(id, { status: "archived" }));
+      toast({ title: "ფაილი ამოღებულია რიგიდან" });
+      onChanged();
+    } catch (e) {
+      toast({ title: "ვერ წაიშალა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      onChanged();
+    }
+  }
+  removeSelRef.current = removeSel;
+  const uploadRef = useRef<HTMLInputElement>(null);
+
   const selected = local.find((x) => x.id === sel) ?? null;
   const selBox = selected ? boxOf(selected) : null;
 
@@ -404,6 +457,20 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
               title="ჩასმა (Ctrl+V) — ახალი ფაილი რიგში, 1 ცალი. სხვაგან დაკოპირებული სურათიც Ctrl+V-ით ჩაისმება">
               <ClipboardPaste className="h-4 w-4" /> ჩასმა
             </Button>
+            <Button size="sm" variant="outline" className="gap-1.5 text-destructive" disabled={!sel} onClick={removeSel}
+              title="მონიშნული ფაილის ამოღება რიგიდან (Delete)">
+              <Trash2 className="h-4 w-4" /> წაშლა
+            </Button>
+            {onPasteFiles && (
+              <>
+                <input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple className="hidden"
+                  onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) onPasteFiles(fs); }} />
+                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => uploadRef.current?.click()}
+                  title="სურათის ან ესკიზის PDF-ის ატვირთვა">
+                  <Upload className="h-4 w-4" /> ატვირთვა (PDF / სურათი)
+                </Button>
+              </>
+            )}
             <Button size="sm" className="gap-1.5" onClick={() => { onOpenChange(false); onPack(); }}>
               <LayoutGrid className="h-4 w-4" /> ჩალაგება
             </Button>
