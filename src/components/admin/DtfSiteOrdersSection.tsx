@@ -12,14 +12,23 @@ import type { PackageOrderRow } from "@/lib/printPackage/buildPrintPackage";
 interface Props {
   reloadKey?: number;
   onQueueChanged?: () => void;
+  /** day filter (2026-12-16): "YYYY-MM-DD" of the order date, "" = all */
+  day?: string;
+  /** order days of the rows not yet in the queue → count */
+  onDays?: (days: Record<string, number>) => void;
 }
+
+const dayKey = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 const label = (r: PackageOrderRow) =>
   [`${r.first_name ?? ""} ${r.last_name ?? ""}`.trim(), r.product, r.color, r.size].filter(Boolean).join(" · ");
 
-export default function DtfSiteOrdersSection({ reloadKey, onQueueChanged }: Props) {
+export default function DtfSiteOrdersSection({ reloadKey, onQueueChanged, day, onDays }: Props) {
   const { toast } = useToast();
-  const [rows, setRows] = useState<PackageOrderRow[]>([]);
+  const [allRows, setRows] = useState<PackageOrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -33,6 +42,13 @@ export default function DtfSiteOrdersSection({ reloadKey, onQueueChanged }: Prop
     }
   }, [toast]);
   useEffect(() => { load(); }, [load, reloadKey]);
+  useEffect(() => {
+    const m: Record<string, number> = {};
+    for (const r of allRows) { const k = dayKey(r.created_at); m[k] = (m[k] ?? 0) + 1; }
+    onDays?.(m);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allRows]);
+  const rows = day ? allRows.filter((r) => dayKey(r.created_at) === day) : allRows;
 
   async function add(list: PackageOrderRow[]) {
     if (!list.length) return;
