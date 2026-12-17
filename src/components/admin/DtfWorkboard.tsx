@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { ClipboardPaste, Copy, LayoutGrid, Lock, Maximize, RotateCw, Trash2, Unlock, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
 import { SHEET_WIDTH_CM, duplicateItem, updateItem, type DtfItem, type DtfRotation } from "@/lib/dtf/dtf";
-import { PRODUCT_LABEL, SIDE_LABEL, jobTitle, listJobs, sizesText, type DtfJob } from "@/lib/dtf/sketch";
+import { PRODUCT_LABEL, SIDE_LABEL, jobItems, jobTitle, listJobs, sizesText, updateJob, type DtfJob } from "@/lib/dtf/sketch";
 import { ordersForDtfItems, sketchUrlsForJobs, type DtfOrderInfo } from "@/lib/dtf/workboard";
 import { FRAME_LEN_CM, flowLayout, fitProportional, frameCount, frameOf, framePitch, type BoardPos } from "@/lib/dtf/workboardLayout";
 
@@ -396,6 +396,34 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     }
   }
   removeSelRef.current = removeSel;
+
+  // „ყველას წაშლა": every file on the board (= the chosen day) leaves the queue.
+  // Two clicks — the first only arms the button. Archived, not erased. A sketch
+  // card left without a single file is closed with them.
+  const [armAll, setArmAll] = useState(false);
+  useEffect(() => { if (!armAll) return; const t = setTimeout(() => setArmAll(false), 5000); return () => clearTimeout(t); }, [armAll]);
+  async function removeAll() {
+    if (!armAll) { setArmAll(true); return; }
+    setArmAll(false);
+    const gone = local.slice();
+    if (!gone.length) return;
+    setLocal([]);
+    setSel(null);
+    try {
+      for (let i = 0; i < gone.length; i += 8) {
+        await track(Promise.all(gone.slice(i, i + 8).map((it) => updateItem(it.id, { status: "archived" }))));
+      }
+      const jobIds = Array.from(new Set(gone.map((it) => it.job_id).filter((x): x is string => !!x)));
+      if (jobIds.length) {
+        const left = new Set((await jobItems(jobIds)).map((it) => it.job_id));
+        await Promise.all(jobIds.filter((id) => !left.has(id)).map((id) => updateJob(id, { status: "archived" })));
+      }
+      toast({ title: `${gone.length} ფაილი ამოღებულია რიგიდან` });
+    } catch (e) {
+      toast({ title: "ყველა ვერ წაიშალა", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    }
+    onChanged();
+  }
   const uploadRef = useRef<HTMLInputElement>(null);
 
   const selected = local.find((x) => x.id === sel) ?? null;
@@ -460,6 +488,11 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
             <Button size="sm" variant="outline" className="gap-1.5 text-destructive" disabled={!sel} onClick={removeSel}
               title="მონიშნული ფაილის ამოღება რიგიდან (Delete)">
               <Trash2 className="h-4 w-4" /> წაშლა
+            </Button>
+            <Button size="sm" variant={armAll ? "destructive" : "outline"} className={armAll ? "gap-1.5" : "gap-1.5 text-destructive"}
+              disabled={!local.length} onClick={removeAll}
+              title="დაფაზე არსებული ყველა ფაილის ამოღება რიგიდან (ორი დაჭერა)">
+              <Trash2 className="h-4 w-4" /> {armAll ? `დაადასტურე: ${local.length} ფაილი` : "ყველას წაშლა"}
             </Button>
             {onPasteFiles && (
               <>
