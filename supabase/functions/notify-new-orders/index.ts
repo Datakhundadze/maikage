@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { buildCustomerEmail, customerEmailAddress } from "./customerEmail.ts";
 
 // E-mail to the shop for every PAID order (2026-11-26, owner's request after a
 // paid order sat unnoticed for a week). Runs from pg_cron every 2 minutes with
@@ -145,6 +146,7 @@ serve(async (req) => {
 
   let sent = 0;
   let failed = 0;
+  let customerSent = 0;
   for (const group of groups.values()) {
     const { subject, html } = buildEmail(group);
     let ok = false;
@@ -161,6 +163,21 @@ serve(async (req) => {
     }
     if (ok) {
       sent += 1;
+      const to = customerEmailAddress(group);
+      if (to) {
+        const c = buildCustomerEmail(group);
+        try {
+          const res = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ from: resendFrom, to: [to], reply_to: SHOP_EMAIL, subject: c.subject, html: c.html }),
+          });
+          if (res.ok) customerSent += 1;
+          else console.error("[notify-new-orders] customer Resend HTTP", res.status, await res.text());
+        } catch (e) {
+          console.error("[notify-new-orders] customer Resend fetch threw:", e);
+        }
+      }
     } else {
       failed += 1;
       // Release the claim so the next run retries this checkout.
@@ -171,6 +188,6 @@ serve(async (req) => {
       if (relErr) console.error("[notify-new-orders] release failed:", relErr.message);
     }
   }
-  console.log("[notify-new-orders] sent:", sent, "failed:", failed);
-  return json(failed > 0 && sent === 0 ? 502 : 200, { sent, failed });
+  console.log("[notify-new-orders] sent:", sent, "failed:", failed, "customer:", customerSent);
+  return json(failed > 0 && sent === 0 ? 502 : 200, { sent, failed, customerSent });
 });
