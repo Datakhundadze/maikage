@@ -222,18 +222,23 @@ export default function AdminDtf() {
     }
   }
 
+  // Day buttons are for SITE orders only (owner 2026-12-17): a file uploaded by
+  // hand / from a sketch PDF has no day — it lives under „ატვირთული" (UPLOADED).
+  const UPLOADED = "up";
   const dayOf = useCallback((it: DtfItem) => {
-    const d = new Date((it.order_id && orderDates[it.order_id]) || it.created_at);
+    if (!it.order_id) return UPLOADED;
+    const d = new Date(orderDates[it.order_id] || it.created_at);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }, [orderDates]);
   const allItems = items;
   const dayCounts = useMemo(() => {
     const m: Record<string, number> = { ...siteDays };
-    for (const it of allItems) { const k = dayOf(it); m[k] = (m[k] ?? 0) + 1; }
+    for (const it of allItems) { const k = dayOf(it); if (k !== UPLOADED) m[k] = (m[k] ?? 0) + 1; }
     return m;
   }, [allItems, siteDays, dayOf]);
+  const uploadedCount = useMemo(() => allItems.filter((it) => !it.order_id).length, [allItems]);
   const dayList = useMemo(() => Object.keys(dayCounts).sort().reverse(), [dayCounts]);
-  const activeDay = day && dayCounts[day] ? day : "";
+  const activeDay = day && (day === UPLOADED ? uploadedCount > 0 : dayCounts[day]) ? day : "";
   const shown = useMemo(() => (activeDay ? allItems.filter((it) => dayOf(it) === activeDay) : allItems), [allItems, activeDay, dayOf]);
   const totalCopies = useMemo(() => shown.reduce((s, i) => s + i.qty, 0), [shown]);
   const filmCm = preview?.sheets.reduce((s, sh) => s + sh.length_cm, 0) ?? 0;
@@ -285,7 +290,7 @@ export default function AdminDtf() {
       </p>
 
       {/* accepted site orders not yet in the queue (2026-12-11) */}
-      {dayList.length > 1 && (
+      {(dayList.length > 1 || (dayList.length > 0 && uploadedCount > 0)) && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-sm text-muted-foreground mr-1">დღე:</span>
           <Button size="sm" variant={activeDay ? "outline" : "default"} className="h-7 text-xs" onClick={() => { setDay(""); setPreview(null); }}>
@@ -296,19 +301,30 @@ export default function AdminDtf() {
               {d.slice(8, 10)}.{d.slice(5, 7)} · {dayCounts[d]}
             </Button>
           ))}
-          {activeDay && <span className="text-xs text-muted-foreground ml-1">ჩანს და ლაგდება მხოლოდ ამ დღის შეკვეთები</span>}
+          {uploadedCount > 0 && (
+            <Button size="sm" variant={activeDay === UPLOADED ? "default" : "outline"} className="h-7 text-xs" onClick={() => { setDay(UPLOADED); setPreview(null); }}>
+              ატვირთული · {uploadedCount}
+            </Button>
+          )}
+          {activeDay && (
+            <span className="text-xs text-muted-foreground ml-1">
+              {activeDay === UPLOADED ? "ჩანს და ლაგდება მხოლოდ ხელით ატვირთული ფაილები" : "ჩანს და ლაგდება მხოლოდ ამ დღის საიტის შეკვეთები"}
+            </span>
+          )}
         </div>
       )}
 
       <DtfSiteOrdersSection reloadKey={jobsKey} onQueueChanged={load} day={activeDay} onDays={setSiteDays} />
 
-      {/* sketch cards (Keti's PDF) */}
+      {/* sketch cards (Keti's PDF) — hidden (not unmounted) while a site day is picked */}
+      <div className={activeDay && activeDay !== UPLOADED ? "hidden" : undefined}>
       <DtfJobsSection
         reloadKey={jobsKey}
         onQueueChanged={load}
         incomingSketch={incomingSketch}
         onIncomingConsumed={() => setIncomingSketch(null)}
       />
+      </div>
 
       {/* queue */}
       <div className="rounded-lg border border-border">
