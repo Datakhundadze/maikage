@@ -84,6 +84,10 @@ export function physicalSizeForItem(
   subProduct: string | null | undefined,
   fw: number,
   fh: number,
+  /** ADD-ONLY 2026-12-17: the side's paid size surcharge (design_state
+   *  sizeTier). When present the customer paid for a print larger than A4, so
+   *  the A4 cap is not applied. Absent → exactly the previous behaviour. */
+  paidTier?: "plus" | "a3" | null,
 ): PhysicalSize | null {
   if (!(fw > 0) || !(fh > 0) || !Number.isFinite(fw) || !Number.isFinite(fh)) return null;
   if (product === "Cap") {
@@ -92,7 +96,7 @@ export function physicalSizeForItem(
   }
   if (!product || !GARMENT_PRODUCTS.has(product)) return null;
   const zone = physicalSizeFromZoneFraction(fw, fh);
-  const adult = zone ? capToPaidA4(zone) : zone;
+  const adult = zone && !paidTier ? capToPaidA4(zone) : zone;
   if (!adult || !isKidsGarment(subProduct)) return adult;
   const wCm = (adult.widthPx / PRINT_DPI) * 2.54 * KIDS_SCALE;
   const hCm = (adult.heightPx / PRINT_DPI) * 2.54 * KIDS_SCALE;
