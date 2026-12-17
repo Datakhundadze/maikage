@@ -226,7 +226,7 @@ async function renderFromDesignState(
   const zoneW = BASE_CANVAS * side.zone.width;
   const zoneH = BASE_CANVAS * side.zone.height;
   const size = hasPhysicalSizeRule(row.product)
-    ? physicalSizeForItem(row.product, row.sub_product, bbox.w / zoneW, bbox.h / zoneH)
+    ? physicalSizeForItem(row.product, row.sub_product, bbox.w / zoneW, bbox.h / zoneH, sideState.sizeTier)
     : null;
   if (size && isKidsGarment(row.sub_product)) notes.push("საბავშვო — ზომა 85%-ზეა შემცირებული");
 
@@ -482,6 +482,11 @@ async function drawSheetPage(head: PackageOrderRow, contact: SheetContact, su: S
   }
   const back = isDesignState(row.design_state) ? row.design_state.back : null;
   if (back?.printSize) details.push(["უკანა — გადახდილი ზომა", back.printSize === "small" ? "პატარა" : "დიდი"]);
+  if (isDesignState(row.design_state)) {
+    for (const sd of [row.design_state.front, row.design_state.back]) {
+      if (sd?.sizeTier) details.push([`${SIDE_LABEL[sd.side]} — გადახდილი დიდი პრინტი`, sd.sizeTier === "a3" ? "A3-მდე (+15₾)" : "A4-ზე დიდი (+10₾)"]);
+    }
+  }
 
   const labelW = 470;
   for (const [k, v] of details) {

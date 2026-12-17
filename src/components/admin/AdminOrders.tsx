@@ -1207,6 +1207,12 @@ export default function AdminOrders() {
                                       უკანა პრინტი: <span className="font-medium text-foreground">{unit.design_state.back.printSize === "small" ? "პატარა" : "დიდი"}</span>
                                     </p>
                                   )}
+                                  {[unit.design_state.front, unit.design_state.back].map((sd) => sd?.sizeTier ? (
+                                    <p key={sd.side} className="text-xs text-muted-foreground mb-1.5">
+                                      {sd.side === "front" ? "წინა" : "უკანა"} — გადახდილი დიდი პრინტი:{" "}
+                                      <span className="font-medium text-foreground">{sd.sizeTier === "a3" ? "A3-მდე (+15₾)" : "A4-ზე დიდი (+10₾)"}</span>
+                                    </p>
+                                  ) : null)}
                                   <div className="flex gap-2 flex-wrap">
                                     {unit.design_state.front && (
                                       <Button

@@ -31,7 +31,7 @@ import { getGuestSessionId } from "@/lib/guestSession";
 // restyle it. Fire-and-forget: nothing here waits on it or reads a result.
 import { announcePhotoUploaded } from "@/lib/photoRestyleOffer";
 import PriceDisplay from "@/components/PriceDisplay";
-import BackPrintSizeToggle from "@/components/BackPrintSizeToggle";
+import { DEFAULT_PRINT_FILL, autoBackSize, designExtent, hasSizeTiers, sizeTier, withSizeExtras, type SizeTier } from "@/lib/printTier";
 // OrderDialog ships ~21 KB (radix dialog + form code) and never renders on
 // initial paint — wait until the customer actually opens it.
 const OrderDialog = lazy(() => import("@/components/OrderDialog"));
@@ -626,6 +626,7 @@ function buildDesignStateInput(
   subProduct: string,
   color: string,
   backPrintSize?: BackPrintSize,
+  sizeTiers?: { front?: SizeTier | null; back?: SizeTier | null },
 ): DesignState | null {
   const buildSide = (s: SideData, view: "front" | "back"): DesignStateSide | null => {
     if (s.photos.length === 0 && !sideHasText(s)) return null;
@@ -674,15 +675,22 @@ function buildDesignStateInput(
   if (!front && !back) return null;
   // Record the charged back-print size (both sides only) so the admin sees it.
   if (front && back && backPrintSize) back.printSize = backPrintSize;
+  // Record the paid size surcharge per side (lib/printTier.ts) — the print
+  // package lifts its A4 cap only for a side that carries it.
+  if (front && sizeTiers?.front) front.sizeTier = sizeTiers.front;
+  if (back && sizeTiers?.back) back.sizeTier = sizeTiers.back;
   return { version: 1, front, back };
 }
 
-// The empty placement frame uses zone-fill so a first-time upload lands
+// 2026-12-17: the first photo no longer fills the zone (= A3). It starts at
+// DEFAULT_PRINT_FILL (0.7 of the zone = 25 cm = the A4 the base price covers);
+// enlarging it past A4 adds the size surcharge (lib/printTier.ts).
+// The empty placement frame uses the same box so a first-time upload lands
 // exactly where the dashed box sits. Subsequent uploads use a smaller box
 // offset from center so the customer can see each new photo distinctly
 // instead of having every upload completely cover the previous one
 // (which is what zone-fill defaults caused).
-const DEFAULT_PHOTO_COORDS: PlacementCoords = { x: 0.5, y: 0.5, scale: 1, scaleY: 1 };
+const DEFAULT_PHOTO_COORDS: PlacementCoords = { x: 0.5, y: 0.5, scale: DEFAULT_PRINT_FILL, scaleY: DEFAULT_PRINT_FILL };
 
 // Stagger photos #2..#N at half size in a small diagonal so collisions are
 // visible. Customer is expected to drag/resize from there.
@@ -855,13 +863,18 @@ function seededGenerationCoords(placement: ConstructorSeed["placement"]): Placem
 // A mirror of each other, same 0.02 gap, both inside the zone.
 type PairedOrientation = "text-below" | "text-above";
 
-const PAIRED_PHOTO_Y = 0.36;
-const PAIRED_PHOTO_Y_SWAPPED = 0.64;
-const PAIRED_PHOTO_BOX_SCALE = 1;
-const PAIRED_PHOTO_MAX_SCALE_Y = 0.72;
-const PAIRED_TEXT_Y = 0.86;
-const PAIRED_TEXT_Y_SWAPPED = 0.14;
-const PAIRED_TEXT_MAX_SCALE_Y = 0.24;
+// 2026-12-17: the whole paired arrangement is shrunk about the zone centre by
+// DEFAULT_PRINT_FILL, so photo + lettering together start at A4 (no size
+// surcharge) exactly like a single photo. The numbers in the comments above
+// describe the layout BEFORE this factor; proportions and the gap are the same.
+const pairedAt = (v: number) => 0.5 + (v - 0.5) * DEFAULT_PRINT_FILL;
+const PAIRED_PHOTO_Y = pairedAt(0.36);
+const PAIRED_PHOTO_Y_SWAPPED = pairedAt(0.64);
+const PAIRED_PHOTO_BOX_SCALE = 1 * DEFAULT_PRINT_FILL;
+const PAIRED_PHOTO_MAX_SCALE_Y = 0.72 * DEFAULT_PRINT_FILL;
+const PAIRED_TEXT_Y = pairedAt(0.86);
+const PAIRED_TEXT_Y_SWAPPED = pairedAt(0.14);
+const PAIRED_TEXT_MAX_SCALE_Y = 0.24 * DEFAULT_PRINT_FILL;
 
 /** Photo centre for an orientation. Absent orientation = the seeded default. */
 function pairedPhotoY(orientation?: PairedOrientation): number {
@@ -1023,24 +1036,23 @@ export default function SimplePage({ seoTitle, seoDescription, hero, productPick
   // zone-fill, centred. The empty placement frame is wired to this so the
   // user can pre-position the upload by dragging the dashed box, and the
   // first uploaded photo lands exactly where they put it.
-  const [nextPhotoCoords, setNextPhotoCoords] = useState<PlacementCoords>({
-    x: 0.5, y: 0.5, scale: 1, scaleY: 1,
-  });
+  const [nextPhotoCoords, setNextPhotoCoords] = useState<PlacementCoords>({ ...DEFAULT_PHOTO_COORDS });
 
   // Per-side state
   const [frontData, setFrontData] = useState<SideData>({ ...DEFAULT_SIDE });
   const [backData, setBackData] = useState<SideData>({ ...DEFAULT_SIDE });
 
-  // Back-print size (pricing.ts BackPrintSize). null = customer hasn't picked,
-  // so it follows the back's content: photos → "big", text only → "small".
-  // A manual pick sticks until the back is emptied, then auto resumes.
-  const [backPrintSizeManual, setBackPrintSizeManual] = useState<BackPrintSize | null>(null);
-  const backHasContent = backData.photos.length > 0 || sideHasText(backData);
-  const backPrintSize: BackPrintSize =
-    backPrintSizeManual ?? (backData.photos.length > 0 ? "big" : "small");
-  useEffect(() => {
-    if (!backHasContent) setBackPrintSizeManual(null);
-  }, [backHasContent]);
+  // Size of each side's design in zone fractions (lib/printTier.ts) — drives the
+  // size surcharge and, since 2026-12-17, the back-print size: the back is no
+  // longer picked by hand, it follows what is actually on it (lettering / a
+  // small logo → "small", a big print → "big").
+  const sideExtent = (sd: SideData) => designExtent([
+    ...sd.photos.map((p) => p.coords),
+    ...sd.texts.filter((tl) => tl.content.trim()).map((tl) => tl.coords),
+  ]);
+  const frontExtent = sideExtent(frontData);
+  const backExtent = sideExtent(backData);
+  const backPrintSize: BackPrintSize = autoBackSize(backExtent);
 
   const currentView = productConfig.config.view;
   const isFront = currentView === "front";
@@ -2685,7 +2697,7 @@ export default function SimplePage({ seoTitle, seoDescription, hero, productPick
           // (its coords are the placeholder box until the load probe fires) and
           // the text is never repositioned afterwards, so there is no second
           // move to see.
-          pairedSeed ? { ...baseTextCoords, y: PAIRED_TEXT_Y } : baseTextCoords,
+          pairedSeed ? { ...baseTextCoords, y: PAIRED_TEXT_Y, scale: baseTextCoords.scale * DEFAULT_PRINT_FILL } : baseTextCoords,
         );
         return {
           ...prev,
@@ -2697,7 +2709,7 @@ export default function SimplePage({ seoTitle, seoDescription, hero, productPick
             // above chose (0.8 normally, 0.4 for a "small" seed), so the cap
             // stays a pure function of the word and never ratchets.
             pairedSeed
-              ? { ...newText, paired: true, pairedBaseScale: baseTextCoords.scale }
+              ? { ...newText, paired: true, pairedBaseScale: baseTextCoords.scale * DEFAULT_PRINT_FILL }
               : newText,
           ],
         };
@@ -4325,7 +4337,7 @@ export default function SimplePage({ seoTitle, seoDescription, hero, productPick
           {(() => {
             const hasFront = frontData.photos.length > 0 || sideHasText(frontData);
             const hasBack = backData.photos.length > 0 || sideHasText(backData);
-            const breakdown = calculatePrice(
+            const baseBreakdown = calculatePrice(
               productConfig.config.product,
               productConfig.config.subProduct,
               hasFront,
@@ -4339,16 +4351,18 @@ export default function SimplePage({ seoTitle, seoDescription, hero, productPick
             );
             // Only record a size in design_state when it actually changed the price.
             const chargedBackSize = hasFront && hasBack && backExtras ? backPrintSize : undefined;
+            // Size surcharge (lib/printTier.ts): a side enlarged past A4 adds
+            // +10 / +15 ₾. `breakdown` below is calculatePrice()'s result with
+            // that added to `total`, so every consumer (cart, OrderDialog)
+            // charges the same number the customer sees.
+            const sizeTiers = {
+              front: hasFront ? sizeTier(productConfig.config.product, "front", frontExtent) : null,
+              back: hasBack ? sizeTier(productConfig.config.product, "back", backExtent) : null,
+            };
+            const breakdown = withSizeExtras(baseBreakdown, sizeTiers.front, sizeTiers.back);
             return (
               <>
-                <PriceDisplay breakdown={breakdown} />
-                {hasFront && hasBack && backExtras && (
-                  <BackPrintSizeToggle
-                    value={backPrintSize}
-                    onChange={setBackPrintSizeManual}
-                    extras={backExtras}
-                  />
-                )}
+                <PriceDisplay breakdown={breakdown} sizeNote={hasSizeTiers(productConfig.config.product)} />
                 {(() => {
                   const handleAddToCart = async () => {
                     if (needsSize && !productConfig.config.size) {
@@ -4385,6 +4399,7 @@ export default function SimplePage({ seoTitle, seoDescription, hero, productPick
                           productConfig.config.subProduct,
                           productConfig.config.color,
                           chargedBackSize,
+                          sizeTiers,
                         ),
                       });
                       toast({ title: "კალათაში დაემატა ✓" });
@@ -4439,6 +4454,7 @@ export default function SimplePage({ seoTitle, seoDescription, hero, productPick
                             productConfig.config.subProduct,
                             productConfig.config.color,
                             chargedBackSize,
+                            sizeTiers,
                           )}
                           quantity={quantity}
                         >

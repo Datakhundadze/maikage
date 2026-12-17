@@ -71,6 +71,10 @@ export interface DesignStateSide {
    *  when both sides had content and the product prices the sizes
    *  differently. Optional — absent on older orders and single-side orders. */
   printSize?: "small" | "big";
+  /** Size surcharge the customer paid for THIS side (lib/printTier.ts):
+   *  "plus" = larger than A4, "a3" = up to A3. Written only when charged —
+   *  absent means the paid size is A4 and the print file is capped at A4. */
+  sizeTier?: "plus" | "a3";
 }
 
 export interface DesignState {
