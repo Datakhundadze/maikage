@@ -37,7 +37,7 @@ export const CONTACT = {
   mapUrl: "https://www.google.com/maps/place/Maika.ge/@41.7231446,44.7910174,17z/data=!3m1!4b1!4m6!3m5!1s0x404473c7faeeac33:0x51850ad0fd75a99b!8m2!3d41.7231446!4d44.7910174!16s%2Fg%2F11h6g3tpzr",
   socials: [                                                    // labels: ContactBar.tsx aria-labels
     { label: "Facebook", url: "https://www.facebook.com/maika.ge" },       // SeoHead.tsx:36
-    { label: "Instagram", url: "https://www.instagram.com/maika.ge_/" },   // SeoHead.tsx:37
+    { label: "Instagram", url: "https://www.instagram.com/maika.ge/" },   // SeoHead.tsx:37
     { label: "TikTok", url: "https://www.tiktok.com/@maika.ge" },          // SeoHead.tsx:38
     { label: "WhatsApp", url: "https://wa.me/995599050807" },              // ContactBar.tsx:21,63
   ],
