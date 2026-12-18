@@ -34,7 +34,7 @@ const ORGANIZATION_SCHEMA = {
   },
   sameAs: [
     "https://www.facebook.com/maika.ge",
-    "https://www.instagram.com/maika.ge_/",
+    "https://www.instagram.com/maika.ge/",
     "https://www.tiktok.com/@maika.ge",
   ],
 };
