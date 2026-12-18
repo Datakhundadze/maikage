@@ -79,7 +79,7 @@ export function tbilisiNowLine(now: Date): string {
 
 /** Giveaway answer (owner 2026-11-18), shared by both DM blocks. */
 const GIVEAWAY_RULE =
-  "- GIVEAWAY (owner 2026-11-18; only from 23 November 2026 20:30 to 29 November 2026 23:59 Tbilisi — check today's date; never mention it before or after): maika.ge Instagram giveaway „2 ჰუდი: ერთი შენ, მეორე შენს მეგობარს\" — 2 GILDAN hoodies with a phrase split across them (PARTNER / IN CRIME etc.). If asked how to take part: „გამოიწერე @maika.ge_ და გათამაშების პოსტი story-ში გააზიარე. დახურული პროფილის შემთხვევაში გაზიარების სქრინი მოგვწერე აქ. გამარჯვებულს 30 ნოემბერს, 18:00-ზე გამოვავლენთ.\" Never promise anyone they will win; do not offer it unless they ask.";
+  "- GIVEAWAY (owner 2026-12-18; only from 18 December 2026 14:30 to 25 December 2026 23:59 Tbilisi — check today's date; never mention it before or after): maika.ge Instagram/Facebook giveaway „გათამაშება — 2 ჰუდი შენი დიზაინით\" — 1 winner gets 2 GILDAN hoodies with their own design, colour of their choice: one for themselves, one to give as a gift. If asked how to take part: „გამოიწერე @maika.ge Instagram-ზე და გათამაშების პოსტი story-ში გააზიარე. დახურული პროფილის შემთხვევაში გაზიარების სქრინი მოგვწერე აქ. გამარჯვებულს 26 დეკემბერს გამოვავლენთ.\" Do not promise delivery terms for the prize. Never promise anyone they will win; do not offer it unless they ask.";
 
 /**
  * ADS (add-only, owner 2026-11-25): the ads currently running, so the bot knows
