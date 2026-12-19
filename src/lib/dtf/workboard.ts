@@ -5,6 +5,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { DTF_PRODUCTS, signedUrls, type DtfItem } from "@/lib/dtf/dtf";
 import type { DtfJob } from "@/lib/dtf/sketch";
+import { paidSizeLabel } from "@/lib/printTier";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -27,6 +28,8 @@ export interface DtfOrderUnit {
   front: string | null;
   back: string | null;
   printSides: string | null;
+  /** paid print size per printed side, e.g. "წინ A4 · ზურგზე A3 (+15₾)" (2026-12-19) */
+  paidSize: string | null;
   /** order rows behind this unit (to tell whether its print is in the queue) */
   orderIds: string[];
   /** printed with DTF (mug / phone case are not) */
@@ -53,6 +56,7 @@ interface Row {
   back_mockup_url: string | null;
   transparent_image_url: string | null;
   back_transparent_image_url: string | null;
+  design_state: unknown;
 }
 
 /** order_id → its order (the whole cart), for every queue item that came from a site order. */
@@ -60,7 +64,7 @@ export async function ordersForDtfItems(items: DtfItem[]): Promise<Record<string
   // any item linked to an order — a pasted copy of an order print is source "upload"
   const ids = Array.from(new Set(items.filter((i) => i.order_id).map((i) => i.order_id as string)));
   if (!ids.length) return {};
-  const cols = "id, cart_id, first_name, last_name, product, sub_product, color, size, front_mockup_url, back_mockup_url, transparent_image_url, back_transparent_image_url";
+  const cols = "id, cart_id, first_name, last_name, product, sub_product, color, size, front_mockup_url, back_mockup_url, transparent_image_url, back_transparent_image_url, design_state";
   const { data, error } = await db.from("orders").select(cols).in("id", ids);
   if (error) throw error;
   const own = (data ?? []) as Row[];
@@ -83,7 +87,11 @@ export async function ordersForDtfItems(items: DtfItem[]): Promise<Record<string
     const rows = groups.get(k) ?? [r];
     const units = new Map<string, DtfOrderUnit>();
     for (const x of rows) {
-      const key = [x.product, x.sub_product, x.color, x.size, x.front_mockup_url, x.back_mockup_url].join("|");
+      const paidSize = [
+        x.transparent_image_url ? `წინ ${paidSizeLabel(x.design_state, "front")}` : null,
+        x.back_transparent_image_url ? `ზურგზე ${paidSizeLabel(x.design_state, "back")}` : null,
+      ].filter(Boolean).join(" · ") || null;
+      const key = [x.product, x.sub_product, x.color, x.size, x.front_mockup_url, x.back_mockup_url, paidSize].join("|");
       const u = units.get(key);
       if (u) { u.count++; u.orderIds.push(x.id); continue; }
       units.set(key, {
@@ -95,6 +103,7 @@ export async function ordersForDtfItems(items: DtfItem[]): Promise<Record<string
         front: x.front_mockup_url,
         back: x.back_mockup_url,
         printSides: [x.transparent_image_url ? "წინ" : null, x.back_transparent_image_url ? "ზურგზე" : null].filter(Boolean).join(" + ") || null,
+        paidSize,
         orderIds: [x.id],
         dtf: DTF_PRODUCTS.includes(x.product),
       });

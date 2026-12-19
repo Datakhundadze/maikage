@@ -104,6 +104,13 @@ export function autoBackSize(ext: Extent | null): BackPrintSize {
   return long <= BACK_SMALL_MAX_FILL + EPS || short <= BACK_STRIP_MAX_FILL + EPS ? "small" : "big";
 }
 
+/** What the customer paid for on one side of a site order, for the print /
+ *  press staff: "A4" unless the side carries a size surcharge. */
+export function paidSizeLabel(designState: unknown, side: "front" | "back"): string {
+  const sd = designState && typeof designState === "object" ? (designState as Record<string, { sizeTier?: string } | null>)[side] : null;
+  return sd?.sizeTier === "a3" ? "A3 (+15₾)" : sd?.sizeTier === "plus" ? "A4-ზე დიდი (+10₾)" : "A4";
+}
+
 export type PricedBreakdown = PriceBreakdown & {
   /** ₾ added for prints larger than A4 (front + back). Absent when 0. */
   sizeExtra?: number;
