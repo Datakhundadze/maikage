@@ -32,6 +32,7 @@ import DtfSheetEditor from "@/components/admin/DtfSheetEditor";
 import DtfPdfDialog from "@/components/admin/DtfPdfDialog";
 import DtfJobsSection from "@/components/admin/DtfJobsSection";
 import DtfSiteOrdersSection from "@/components/admin/DtfSiteOrdersSection";
+import DtfChatOrdersSection from "@/components/admin/DtfChatOrdersSection";
 import DtfWorkboard from "@/components/admin/DtfWorkboard";
 import DtfPressList from "@/components/admin/DtfPressList";
 import { sheetDay } from "@/lib/dtf/pressList";
@@ -315,6 +316,9 @@ export default function AdminDtf() {
       )}
 
       <DtfSiteOrdersSection reloadKey={jobsKey} onQueueChanged={load} day={activeDay} onDays={setSiteDays} />
+
+      {/* Messenger / Instagram orders the operator confirmed with „შეკვეთა მიღებულია" */}
+      {(!activeDay || activeDay === UPLOADED) && <DtfChatOrdersSection reloadKey={jobsKey} onQueueChanged={load} />}
 
       {/* sketch cards (Keti's PDF) — hidden (not unmounted) while a site day is picked */}
       <div className={activeDay && activeDay !== UPLOADED ? "hidden" : undefined}>
