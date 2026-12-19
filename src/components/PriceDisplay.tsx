@@ -4,7 +4,7 @@ import { useAppState } from "@/hooks/useAppState";
 
 interface PriceDisplayProps {
   breakdown: PricedBreakdown;
-  /** Show the "+10 / +15 ₾ past A4" hint (constructor, garments only). */
+  /** Show the "+10 / +15 ₾ past the frame" hint (constructor, garments only). */
   sizeNote?: boolean;
 }
 
@@ -29,8 +29,8 @@ export default function PriceDisplay({ breakdown, sizeNote }: PriceDisplayProps)
     if (!tier) return;
     const where = en ? (side === "front" ? "front" : "back") : side === "front" ? "წინ" : "ზურგზე";
     const what = en
-      ? tier === "a3" ? "Large print, up to A3" : "Print larger than A4"
-      : tier === "a3" ? "დიდი პრინტი, A3-მდე" : "A4-ზე დიდი პრინტი";
+      ? tier === "a3" ? "Large print, up to A3" : "Print larger than the frame"
+      : tier === "a3" ? "დიდი პრინტი, A3-მდე" : "ჩარჩოზე დიდი პრინტი";
     lines.push({ label: `${what} (${where})`, amount: SIZE_EXTRA[tier] });
   };
   tierLine("front", breakdown.frontTier);
@@ -61,8 +61,8 @@ export default function PriceDisplay({ breakdown, sizeNote }: PriceDisplayProps)
       <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
         {sizeNote
           ? en
-            ? "Price includes an A4 print. Enlarge the design past A4: +10 / +15 GEL by size (max A3)."
-            : "თანხაში გათვალისწინებულია A4 ზომა. პრინტს თუ A4-ზე მეტად გაზრდი: +10 / +15₾ ზომის მიხედვით (მაქს. A3)."
+            ? "Inside the dashed frame the price does not change. A design larger than the frame: +10 / +15 GEL (max A3)."
+            : "ჩარჩოს შიგნით ფასი არ იცვლება. დიზაინი თუ ჩარჩოზე დიდია: +10 / +15₾ (მაქს. A3)."
           : en ? "Price includes A4 print size" : "თანხაში გათვალისწინებულია A4 ზომა"}
       </p>
     </div>

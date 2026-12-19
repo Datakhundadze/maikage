@@ -1,15 +1,15 @@
-// Print-size surcharge on the customer's constructor (owner, 2026-12-17).
+// Print-size surcharge on the customer's constructor.
 //
-// The base price covers an A4 print. A design the customer enlarges past A4 is
-// charged on top, per side:
-//   fits the paid A4 box (printSize.paidA4Box: square ≤ 25 × 25 cm, portrait
-//   ≤ 21 × 29.7, landscape ≤ 28 × 21)                      → no surcharge
-//   larger, longer side ≤ 85 % of the print zone              → "plus", +10 ₾
-//   larger than that (up to the whole zone = A3)              → "a3",   +15 ₾
-// Centimetres come from the same zone curve the print package uses, so what is
-// charged is what gets printed. A newly placed photo starts at 70 % of the zone
-// (= 25 cm, A4) — see DEFAULT_PRINT_FILL — so nothing is charged until the
-// customer enlarges it.
+// Owner, 2026-12-19 (replaces the 2026-12-17 „past A4" threshold, which charged
+// as soon as a photo was enlarged even a little): the dashed frame the customer
+// sees (the whole print zone) is in the base price. Only a design LARGER than
+// that frame is charged, per side:
+//   fits inside the frame (longer side ≤ the zone)            → no surcharge
+//   up to 15 % larger than the frame                          → "plus", +10 ₾
+//   more than that                                            → "a3",   +15 ₾
+// No extra frame is drawn (owner: „არ გამოაჩინო არაფერი დამატებითი ჩარჩო").
+// An unpaid side still prints capped at A4 in the print package; a paid side
+// prints up to A3. A newly placed photo starts at 70 % of the zone (A4).
 //
 // calculatePrice() is NOT touched: the surcharge is added next to it
 // (withSizeExtras) and travels in the same `total`.
@@ -21,8 +21,8 @@ export type SizeTier = "plus" | "a3";
 
 /** Zone fraction a first photo lands at: 0.7 of the zone = 25 cm = the paid A4. */
 export const DEFAULT_PRINT_FILL = 0.7;
-/** Longer side up to this fraction of the zone = "plus"; above = "a3". */
-export const PLUS_MAX_FILL = 0.85;
+/** Longer side up to this multiple of the frame (zone) = "plus"; above = "a3". */
+export const PLUS_MAX_FILL = 1.15;
 /** ₾ per side. */
 export const SIZE_EXTRA: Record<SizeTier, number> = { plus: 10, a3: 15 };
 
@@ -51,6 +51,9 @@ export interface Extent {
   /** design width / height as fractions of the zone, each capped at 1 */
   fw: number;
   fh: number;
+  /** the same, NOT capped: above 1 = larger than the dashed frame */
+  rw?: number;
+  rh?: number;
 }
 
 /** Size of the union of the layers' window boxes (rotation honoured), in zone fractions. */
@@ -69,8 +72,9 @@ export function designExtent(boxes: LayerBox[]): Extent | null {
   // A layer dragged past the zone's edge is still drawn (and printed) whole, so
   // the size is the union's own, not its part inside the zone; 1 = the maximum
   // print (A3), as in the print package.
-  const fw = Math.min(1, x1 - x0), fh = Math.min(1, y1 - y0);
-  return fw > 0 && fh > 0 ? { fw, fh } : null;
+  const rw = x1 - x0, rh = y1 - y0;
+  const fw = Math.min(1, rw), fh = Math.min(1, rh);
+  return fw > 0 && fh > 0 ? { fw, fh, rw, rh } : null;
 }
 
 /** Does the design, at the size the zone curve prints it, fit the paid A4? */
@@ -82,14 +86,15 @@ export function fitsPaidA4(ext: Extent): boolean {
 }
 
 /**
- * Surcharge tier of one side, or null (A4, nothing extra).
+ * Surcharge tier of one side, or null (inside the frame, nothing extra).
  * Hoodie FRONT is never charged: the pocket keeps it at A4 and it prints at A4.
  */
 export function sizeTier(product: string, side: "front" | "back", ext: Extent | null): SizeTier | null {
   if (!ext || !TIERED_PRODUCTS.has(product)) return null;
   if (product === "Hoodie" && side === "front") return null;
-  if (fitsPaidA4(ext)) return null;
-  return Math.max(ext.fw, ext.fh) <= PLUS_MAX_FILL + EPS ? "plus" : "a3";
+  const long = Math.max(ext.rw ?? ext.fw, ext.rh ?? ext.fh);
+  if (long <= 1 + EPS) return null;
+  return long <= PLUS_MAX_FILL + EPS ? "plus" : "a3";
 }
 
 /** Back print size by what is on the back: lettering / small logo vs a big print. */
