@@ -593,6 +593,9 @@ export interface PageImage {
   h: number;
   /** image → canvas, upright as it appears on the page */
   canvas: HTMLCanvasElement;
+  /** page height / width. Boxes are ‰ of the page's width and of its height
+   *  separately, so on a non-square page one y‰ is this many x‰ long. */
+  pageHW?: number;
 }
 
 type M6 = [number, number, number, number, number, number];
@@ -687,7 +690,7 @@ export async function pageImages(doc: PdfDoc, pageNo: number): Promise<PageImage
         x.drawImage(c, 0, 0);
         up = t;
       }
-      out.push({ box, w: up.width, h: up.height, canvas: up });
+      out.push({ box, w: up.width, h: up.height, canvas: up, pageHW: vp.height / vp.width });
     }
   }
   page.cleanup?.();
@@ -716,13 +719,19 @@ export function printFromImages(images: PageImage[], b: Box): HTMLCanvasElement 
   let k = Math.max(...hit.map((h) => h.w / Math.max(1e-6, h.box[3] - h.box[1]))); // px per ‰
   const maxArea = 40_000_000;
   if ((x1 - x0) * (y1 - y0) * k * k > maxArea) k = Math.sqrt(maxArea / ((x1 - x0) * (y1 - y0)));
+  // FIX 2026-12-19: k is pixels per x‰. A y‰ is pageHW times as long, so the
+  // vertical scale must carry it — with one scale for both, every print from a
+  // non-square page came out squashed (a square photo on an A4 page → 1.41 : 1).
+  const hw = hit[0].pageHW && hit[0].pageHW > 0 ? hit[0].pageHW : 1;
+  let ky = k * hw;
+  if ((x1 - x0) * (y1 - y0) * k * ky > maxArea) { const f = Math.sqrt(maxArea / ((x1 - x0) * (y1 - y0) * k * ky)); k *= f; ky *= f; }
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round((x1 - x0) * k));
-  c.height = Math.max(1, Math.round((y1 - y0) * k));
+  c.height = Math.max(1, Math.round((y1 - y0) * ky));
   const ctx = c.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   for (const h of hit) {
-    ctx.drawImage(h.canvas, (h.box[1] - x0) * k, (h.box[0] - y0) * k, (h.box[3] - h.box[1]) * k, (h.box[2] - h.box[0]) * k);
+    ctx.drawImage(h.canvas, (h.box[1] - x0) * k, (h.box[0] - y0) * ky, (h.box[3] - h.box[1]) * k, (h.box[2] - h.box[0]) * ky);
   }
   return trimTransparent(c);
 }
