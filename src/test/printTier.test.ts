@@ -23,34 +23,38 @@ describe("designExtent", () => {
   });
 });
 
-describe("sizeTier", () => {
-  it("the default placement (0.7 of the zone) is A4 for every photo shape", () => {
-    for (const aspect of [1, 0.5, 0.7, 0.83, 1.1, 1.2, 1.25, 1.5, 2, 3]) {
+describe("sizeTier (owner 2026-12-19: only a design larger than the dashed frame is charged)", () => {
+  const raw = (rw: number, rh: number) => ({ fw: Math.min(1, rw), fh: Math.min(1, rh), rw, rh });
+  it("anything inside the frame is free, the default placement included", () => {
+    for (const aspect of [1, 0.5, 0.7, 1.25, 2]) {
       const e = aspect >= 1 ? ext(DEFAULT_PRINT_FILL, DEFAULT_PRINT_FILL / aspect) : ext(DEFAULT_PRINT_FILL * aspect, DEFAULT_PRINT_FILL);
-      expect(fitsPaidA4(e), `aspect ${aspect}`).toBe(true);
-      expect(sizeTier("T-Shirt", "front", e)).toBeNull();
+      expect(sizeTier("T-Shirt", "front", e), `aspect ${aspect}`).toBeNull();
     }
+    expect(sizeTier("T-Shirt", "front", ext(0.8, 0.8))).toBeNull();
+    expect(sizeTier("T-Shirt", "front", ext(0.95, 0.95))).toBeNull();
+    expect(sizeTier("T-Shirt", "front", raw(1, 1))).toBeNull();
+    expect(sizeTier("T-Shirt", "front", raw(0.6, 1))).toBeNull();
   });
-  it("square: a little larger → plus, the whole zone → a3", () => {
-    expect(sizeTier("T-Shirt", "front", ext(0.8, 0.8))).toBe("plus");
-    expect(sizeTier("T-Shirt", "front", ext(0.85, 0.85))).toBe("plus");
-    expect(sizeTier("T-Shirt", "front", ext(0.9, 0.9))).toBe("a3");
-    expect(sizeTier("T-Shirt", "front", ext(1, 1))).toBe("a3");
+  it("a little larger than the frame → plus, much larger → a3", () => {
+    expect(sizeTier("T-Shirt", "front", raw(1.05, 1.05))).toBe("plus");
+    expect(sizeTier("T-Shirt", "front", raw(0.7, 1.15))).toBe("plus");
+    expect(sizeTier("T-Shirt", "front", raw(1.3, 1.3))).toBe("a3");
   });
-  it("portrait stays A4 up to 29.7 cm, then plus, then a3", () => {
-    expect(sizeTier("T-Shirt", "front", ext(0.5, 0.78))).toBeNull();
-    expect(sizeTier("T-Shirt", "front", ext(0.55, 0.84))).toBe("plus");
-    expect(sizeTier("T-Shirt", "front", ext(0.6, 1))).toBe("a3");
-  });
-  it("a wide landscape filling the zone width is still an A4 sheet (28 × ≤ 21)", () => {
-    expect(sizeTier("T-Shirt", "front", ext(1, 0.5))).toBeNull();
+  it("from designExtent: a box enlarged past the frame", () => {
+    expect(sizeTier("T-Shirt", "front", designExtent([box(1)]))).toBeNull();
+    expect(sizeTier("T-Shirt", "front", designExtent([box(1.1)]))).toBe("plus");
+    expect(sizeTier("T-Shirt", "front", designExtent([box(1.5)]))).toBe("a3");
   });
   it("hoodie front is never charged; hoodie back is", () => {
-    expect(sizeTier("Hoodie", "front", ext(1, 1))).toBeNull();
-    expect(sizeTier("Hoodie", "back", ext(1, 1))).toBe("a3");
+    expect(sizeTier("Hoodie", "front", raw(1.5, 1.5))).toBeNull();
+    expect(sizeTier("Hoodie", "back", raw(1.5, 1.5))).toBe("a3");
   });
   it("mug / cap / phone case have no tiers", () => {
-    for (const p of ["Mug", "Cap", "Phone Case"]) expect(sizeTier(p, "front", ext(1, 1))).toBeNull();
+    for (const p of ["Mug", "Cap", "Phone Case"]) expect(sizeTier(p, "front", raw(1.5, 1.5))).toBeNull();
+  });
+  it("fitsPaidA4 still describes the print package's A4 cap", () => {
+    expect(fitsPaidA4(ext(0.7, 0.7))).toBe(true);
+    expect(fitsPaidA4(ext(1, 1))).toBe(false);
   });
 });
 

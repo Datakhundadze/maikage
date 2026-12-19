@@ -684,7 +684,7 @@ function buildDesignStateInput(
 
 // 2026-12-17: the first photo no longer fills the zone (= A3). It starts at
 // DEFAULT_PRINT_FILL (0.7 of the zone = 25 cm = the A4 the base price covers);
-// enlarging it past A4 adds the size surcharge (lib/printTier.ts).
+// only a design enlarged past the dashed frame adds the size surcharge (lib/printTier.ts, owner 2026-12-19).
 // The empty placement frame uses the same box so a first-time upload lands
 // exactly where the dashed box sits. Subsequent uploads use a smaller box
 // offset from center so the customer can see each new photo distinctly
