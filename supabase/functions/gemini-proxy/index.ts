@@ -424,6 +424,7 @@ KA — ჰუდები (ცალმხრივი ბეჭდვა შე
 - Premium Washed Hoodie: 95₾ · ორმხრივი 110₾
 - JEL Standard Zipper (ელვიანი): 95₾ · ორმხრივი 110₾
 - JEL Zipper (ელვიანი): 105₾ · ორმხრივი 120₾
+  = „Washed ელვიანი ჰუდი" (owner 2026-12-19): მოხარშული ქსოვილი, დათბილული, 500 გრამიანი, 100% ბამბა; ზომები M–3XL; ფერები: მუქი ლურჯი, ღია ნაცრისფერი, ზეთისხილისფერი (ხაკი), მუქი ნაცრისფერი, ბორდო. ბეჭდვა: წინ პატარა ლოგო (ელვის გვერდით), ზურგზე პრინტი. მარაგს ოპერატორი ადასტურებს.
 
 EN — Hoodies (single-side print included):
 - GILDAN Bomber: 70₾ · two-sided 85₾
@@ -434,6 +435,7 @@ EN — Hoodies (single-side print included):
 - Premium Washed Hoodie: 95₾ · two-sided 110₾
 - JEL Standard Zipper: 95₾ · two-sided 110₾
 - JEL Zipper: 105₾ · two-sided 120₾
+  = "Washed zip hoodie" (owner 2026-12-19): washed fabric, fleece-lined, 500 g, 100% cotton; sizes M–3XL; colours: dark navy, light grey, olive (khaki), charcoal, burgundy. Print: small logo on the front (beside the zip), print on the back. The operator confirms stock.
 
 ═══════════════════════════════════════════════════════════════
 ## 4. PRICES — OTHER PRODUCTS / ფასები — სხვა პროდუქცია
