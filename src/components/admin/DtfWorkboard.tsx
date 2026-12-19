@@ -84,7 +84,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   const pasteN = useRef(0);
   // last view (zoom is state; scroll kept here) — reopening restores it
   const view = useRef<{ left: number; top: number } | null>(null);
-  const drag = useRef<null | { id: string; mode: "move" | "resize"; sx: number; sy: number; start: BoardPos; w: number; h: number }>(null);
+  const drag = useRef<null | { id: string; mode: "move" | "resize"; sx: number; sy: number; start: BoardPos; w: number; h: number; sl: number; st: number }>(null);
   // save state for the header: in-flight writes, last failure
   const [saving, setSaving] = useState(0);
   const [saveErr, setSaveErr] = useState(false);
@@ -200,6 +200,19 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     setSel(id);
     const k = id ? cardOf(id) : null;
     if (k) cardRefs.current[k]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  // scroll the board to a file (2026-12-19: a file dropped far down the film
+  // looked "gone" — its chip on the right now brings it back into view)
+  const reveal = (id: string) => {
+    const el = boardRef.current, p = pos[id], it = local.find((x) => x.id === id);
+    if (!el || !p || !it) return;
+    const b = boxOf(it);
+    el.scrollTo({
+      left: Math.max(0, (p.x + BOARD_PAD_CM + b.w / 2) * scale - el.clientWidth / 2),
+      top: Math.max(0, (p.y + BOARD_PAD_CM + b.h / 2) * scale - el.clientHeight / 2),
+      behavior: "smooth",
+    });
   };
 
   // film frames side by side, 28 cm × 1 m each; while a file is dragged an
@@ -340,12 +353,16 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     selectItem(it.id);
     const b = boxOf(it);
-    drag.current = { id: it.id, mode, sx: e.clientX, sy: e.clientY, start: pos[it.id] ?? { x: 0, y: 0 }, w: b.w, h: b.h };
+    const el = boardRef.current;
+    drag.current = { id: it.id, mode, sx: e.clientX, sy: e.clientY, start: pos[it.id] ?? { x: 0, y: 0 }, w: b.w, h: b.h, sl: el?.scrollLeft ?? 0, st: el?.scrollTop ?? 0 };
   };
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const dx = (e.clientX - d.sx) / scale, dy = (e.clientY - d.sy) / scale;
+    // the board may scroll under a held file (wheel / trackpad): count it in, so
+    // the file stays under the cursor instead of landing somewhere else
+    const el = boardRef.current;
+    const dx = (e.clientX - d.sx + ((el?.scrollLeft ?? d.sl) - d.sl)) / scale, dy = (e.clientY - d.sy + ((el?.scrollTop ?? d.st) - d.st)) / scale;
     if (d.mode === "move") {
       if (!dragging) setDragging(true);
       setPos((p) => ({ ...p, [d.id]: { x: r1(Math.max(-BOARD_PAD_CM, d.start.x + dx)), y: r1(Math.max(-BOARD_PAD_CM, d.start.y + dy)) } }));
@@ -613,7 +630,8 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
                         <button
                           key={it.id}
                           className={`text-xs rounded border px-1.5 py-0.5 ${sel === it.id ? "border-primary bg-primary/10" : "border-border"}`}
-                          onClick={(e) => { e.stopPropagation(); selectItem(it.id); }}
+                          onClick={(e) => { e.stopPropagation(); selectItem(it.id); reveal(it.id); }}
+                          title="დაფაზე ამ ფაილის ჩვენება"
                         >
                           {it.side ? `${SIDE_LABEL[it.side as "front" | "back"] ?? it.side} · ` : ""}{r1(b.w)}×{r1(b.h)} სმ{it.qty > 1 ? ` · ${it.qty} ცალი` : ""}
                         </button>
@@ -653,6 +671,7 @@ function OrderSketch({ info, queued }: { info: DtfOrderInfo; queued: Set<string>
               <p>ფერი: {u.color || "—"}</p>
               <p className="text-sm">ზომა: <b>{u.size || "—"}</b>{u.count > 1 ? ` · ${u.count} ცალი` : ""}</p>
               {u.printSides && <p>ბეჭდვა: {u.printSides}</p>}
+              {u.dtf && u.paidSize && <p>გადახდილი ზომა: <b>{u.paidSize}</b></p>}
               {!u.dtf && <p className="text-muted-foreground">DTF-ით არ იბეჭდება</p>}
               {missing && <p className="rounded bg-amber-100 px-1 py-0.5 text-amber-900">ფაილი რიგში არ არის — დაამატე „საიტის შეკვეთები“ ბლოკიდან</p>}
             </div>

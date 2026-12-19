@@ -6,6 +6,7 @@
 // Read-only: dtf_sheets.layout → dtf_items → dtf_jobs (sketch cards) / orders
 // (site orders: product, colour, size, client, mock-ups).
 
+import { paidSizeLabel } from "@/lib/printTier";
 import { supabase } from "@/integrations/supabase/client";
 import { signedUrls, thumbPath, type DtfItem, type DtfPlacement, type DtfSheet } from "./dtf";
 import { PLACEMENT_LABEL, PRODUCT_LABEL, SIDE_LABEL, type DtfJob, type Placement, type Product, type Side } from "./sketch";
@@ -25,6 +26,7 @@ interface OrderRow {
   comment: string | null;
   front_mockup_url: string | null;
   back_mockup_url: string | null;
+  design_state: unknown;
 }
 
 export interface PressPrint {
@@ -85,7 +87,7 @@ export async function loadPressList(sheets: DtfSheet[]): Promise<PressList> {
   const [jobs, orders] = await Promise.all([
     jobIds.length ? db.from("dtf_jobs").select("*").in("id", jobIds).then((r: { data: DtfJob[] | null; error: unknown }) => { if (r.error) throw r.error; return r.data ?? []; }) : Promise.resolve([] as DtfJob[]),
     orderIds.length
-      ? db.from("orders").select("id,product,sub_product,color,size,first_name,last_name,phone,comment,front_mockup_url,back_mockup_url").in("id", orderIds)
+      ? db.from("orders").select("id,product,sub_product,color,size,first_name,last_name,phone,comment,front_mockup_url,back_mockup_url,design_state").in("id", orderIds)
         .then((r: { data: OrderRow[] | null; error: unknown }) => { if (r.error) throw r.error; return r.data ?? []; })
       : Promise.resolve([] as OrderRow[]),
   ]);
@@ -164,6 +166,8 @@ export async function loadPressList(sheets: DtfSheet[]): Promise<PressList> {
         groups.set(key, g);
       }
       sizes = order.size ? `${order.size} × ${it.qty}` : `× ${it.qty}`;
+      // paid print size of this side (A4 unless the customer paid the surcharge)
+      if (it.side === "front" || it.side === "back") placement = `გადახდილი: ${paidSizeLabel(order.design_state, it.side)}`;
     } else {
       key = `item:${it.id}`;
       g = { key, kind: "other", title: it.label || "ფაილი", color: null, sizes: null, qty: it.qty, client: null, notes: it.notes, images: [], prints: [] };
