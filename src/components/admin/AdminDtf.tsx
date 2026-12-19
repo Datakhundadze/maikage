@@ -33,6 +33,9 @@ import DtfPdfDialog from "@/components/admin/DtfPdfDialog";
 import DtfJobsSection from "@/components/admin/DtfJobsSection";
 import DtfSiteOrdersSection from "@/components/admin/DtfSiteOrdersSection";
 import DtfChatOrdersSection from "@/components/admin/DtfChatOrdersSection";
+
+/** „ჩატის შეკვეთები" block — paused 2026-12-19 (owner). */
+const CHAT_ORDERS_ON: boolean = false;
 import DtfWorkboard from "@/components/admin/DtfWorkboard";
 import DtfPressList from "@/components/admin/DtfPressList";
 import { sheetDay } from "@/lib/dtf/pressList";
@@ -318,7 +321,9 @@ export default function AdminDtf() {
       <DtfSiteOrdersSection reloadKey={jobsKey} onQueueChanged={load} day={activeDay} onDays={setSiteDays} />
 
       {/* Messenger / Instagram orders the operator confirmed with „შეკვეთა მიღებულია" */}
-      {(!activeDay || activeDay === UPLOADED) && <DtfChatOrdersSection reloadKey={jobsKey} onQueueChanged={load} />}
+      {/* PAUSED by the owner 2026-12-19: not shown until the flow (how size / details /
+          the processed file reach us) is decided. Flip CHAT_ORDERS_ON to bring it back. */}
+      {CHAT_ORDERS_ON && (!activeDay || activeDay === UPLOADED) && <DtfChatOrdersSection reloadKey={jobsKey} onQueueChanged={load} />}
 
       {/* sketch cards (Keti's PDF) — hidden (not unmounted) while a site day is picked */}
       <div className={activeDay && activeDay !== UPLOADED ? "hidden" : undefined}>
