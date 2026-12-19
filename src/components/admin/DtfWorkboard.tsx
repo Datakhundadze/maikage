@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { ClipboardPaste, Copy, LayoutGrid, Lock, Maximize, RotateCw, Trash2, Unlock, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ClipboardPaste, Copy, LayoutGrid, Maximize, RotateCw, Trash2, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
 import { SHEET_WIDTH_CM, duplicateItem, updateItem, type DtfItem, type DtfRotation } from "@/lib/dtf/dtf";
 import { PRODUCT_LABEL, SIDE_LABEL, jobItems, jobTitle, listJobs, sizesText, updateJob, type DtfJob } from "@/lib/dtf/sketch";
 import { ordersForDtfItems, sketchUrlsForJobs, type DtfOrderInfo } from "@/lib/dtf/workboard";
@@ -15,7 +15,7 @@ import { FRAME_LEN_CM, flowLayout, fitProportional, frameCount, frameOf, framePi
 // the real order and changed in place.
 //   • drag a file to move it (board position is only for working — „ჩალაგება"
 //     packs the sheet itself); the corner handle resizes keeping proportions;
-//   • W / H fields (lock), 90° turn, copies — saved to the queue at once;
+//   • W / H fields (always proportional since 2026-12-19 — the lock is gone), 90° turn, copies — saved to the queue at once;
 //   • zoom: mouse wheel (towards the cursor) or + / − / fit in the corner;
 //   • clicking a file highlights its sketch and the other way round.
 // Owner's fixes (same day): board 80 % / sketches 20 %; copy / paste (Ctrl+C,
@@ -73,7 +73,6 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   const [pos, setPos] = useState<Record<string, BoardPos>>({});
   const [scale, setScale] = useState(14); // px per cm
   const [sel, setSel] = useState<string | null>(null);
-  const [lock, setLock] = useState(true);
   const [orders, setOrders] = useState<Record<string, DtfOrderInfo>>({});
   const [jobs, setJobs] = useState<DtfJob[]>([]);
   const [jobUrls, setJobUrls] = useState<Record<string, string>>({});
@@ -449,14 +448,14 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
   function setW(v: number) {
     if (!selected || !(v > 0)) return;
     const b = boxOf(selected);
-    const nb = lock ? fitProportional(b.w, b.h, v) : { w: v, h: b.h };
+    const nb = fitProportional(b.w, b.h, v);   // width typed → height follows
     const next = withBox(selected, nb.w, nb.h);
     persist(selected.id, { width_cm: r1(next.width_cm), height_cm: r1(next.height_cm) });
   }
   function setH(v: number) {
     if (!selected || !(v > 0)) return;
     const b = boxOf(selected);
-    const nb = lock ? { w: (b.w * v) / b.h, h: v } : { w: b.w, h: v };
+    const nb = { w: (b.w * v) / b.h, h: v };   // height typed → width follows
     const next = withBox(selected, nb.w, nb.h);
     persist(selected.id, { width_cm: r1(next.width_cm), height_cm: r1(next.height_cm) });
   }
@@ -478,9 +477,7 @@ export default function DtfWorkboard({ open, onOpenChange, items, urls, onChange
               <span>სიგანე</span>
               <Input key={`w${selected.id}${selBox.w}`} defaultValue={r1(selBox.w)} className="h-7 w-16 text-xs"
                 onBlur={(e) => setW(parseFloat(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter") setW(parseFloat((e.target as HTMLInputElement).value)); }} />
-              <Button size="icon" variant="ghost" className="h-7 w-7" title="პროპორციის ჩაკეტვა" onClick={() => setLock((l) => !l)}>
-                {lock ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-              </Button>
+              <span className="text-muted-foreground" title="ზომა ყოველთვის პროპორციულად იცვლება">×</span>
               <span>სიმაღლე</span>
               <Input key={`h${selected.id}${selBox.h}`} defaultValue={r1(selBox.h)} className="h-7 w-16 text-xs"
                 onBlur={(e) => setH(parseFloat(e.target.value))} onKeyDown={(e) => { if (e.key === "Enter") setH(parseFloat((e.target as HTMLInputElement).value)); }} />
